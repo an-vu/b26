@@ -58,3 +58,5 @@
 }
 
 .home-header-brand.visitor-wordmark { visibility: hidden; color: var(--palette-black); cursor: default; pointer-events: none; text-shadow: none; }
+/* A long board name is cut rather than stretching the panel. */
+.my-board-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

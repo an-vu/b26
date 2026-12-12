@@ -1,7 +1,7 @@
 import { Component, Type, computed, input } from '@angular/core';
 import { NgComponentOutlet } from '@angular/common';
 import type { Widget } from '../../models/widget';
-import { DEFAULT_WIDGET_COMPONENT, WIDGET_COMPONENT_REGISTRY } from '../widget-registry';
+import { widgetComponentFor } from '../widget-registry';
 
 @Component({
   selector: 'app-widget-host',
@@ -16,7 +16,7 @@ export class WidgetHostComponent {
   readonly previewMode = input(false);
   readonly boardId = input<string>();
 
-  readonly component = computed<Type<unknown>>(() => WIDGET_COMPONENT_REGISTRY[this.widget().type] ?? DEFAULT_WIDGET_COMPONENT);
+  readonly component = computed<Type<unknown>>(() => widgetComponentFor(this.widget().type));
   readonly componentInputs = computed<Record<string, unknown>>(() => {
     const widget = this.widget();
     return {

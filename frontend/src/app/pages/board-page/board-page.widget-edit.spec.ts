@@ -40,6 +40,17 @@ describe('Widget drafts', () => {
     expect(getWidgetValidationMessage({ ...toWidgetDraft(widget), linkUrl: 'http://example.com/' })).toBe('');
   });
 
+  it('keeps a saved widget of an unknown type exactly as it is through an edit', () => {
+    const future = { id: 7, type: 'guestbook', title: 'Guestbook', layout: 'span-2', enabled: true, order: 3,
+      config: { url: 'https://example.com/', places: ['kept'], limit: 20 } };
+    const draft = toWidgetDraft(future);
+    expect(draft.type).toBe('guestbook');
+    expect(hasDraftChanged(draft, new Map([[7, toWidgetDraft(future)]]))).toBe(false);
+    expect(buildWidgetPayload(draft)).toEqual({ type: 'guestbook', title: 'Guestbook', layout: 'span-2', enabled: true, order: 3,
+      config: { url: 'https://example.com/', places: ['kept'], limit: 20 } });
+    expect(buildWidgetPayload({ ...draft, title: ' Renamed ' }).config).toEqual(future.config);
+  });
+
   it('counts a config-only difference as a change', () => {
     const original = toWidgetDraft(widget);
     const originals = new Map([[1, original]]);

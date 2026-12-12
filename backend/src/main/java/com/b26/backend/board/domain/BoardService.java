@@ -29,6 +29,8 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class BoardService {
   static final int MAX_BOARDS_PER_USER = 50;
+  /** Board URLs that would collide with fixed routes under /api/board. */
+  private static final java.util.Set<String> RESERVED_BOARD_URLS = java.util.Set.of("mine", "by-owner");
 
   private final BoardRepository boardRepository;
   private final UserPreferenceRepository userPreferenceRepository;
@@ -188,6 +190,10 @@ public class BoardService {
     }
 
     String normalizedUrl = normalizeBoardUrl(request.boardUrl());
+    // A board that already has a reserved URL keeps it; nobody can newly take one.
+    if (RESERVED_BOARD_URLS.contains(normalizedUrl) && !normalizedUrl.equals(board.getBoardUrl())) {
+      throw new BadRequestException("board", "board_url is reserved: " + normalizedUrl);
+    }
     if (boardRepository.existsByBoardUrlAndIdNot(normalizedUrl, board.getId())) {
       throw new BadRequestException("board", "board_url is already used: " + normalizedUrl);
     }
@@ -247,7 +253,7 @@ public class BoardService {
     } catch (DataIntegrityViolationException exception) {
       throw new BadRequestException("board", "board update conflicts with existing data");
     } catch (ObjectOptimisticLockingFailureException exception) {
-      throw new BadRequestException("board", "board update conflict detected, please retry");
+      throw ConflictException.boardChanged();
     } catch (JpaSystemException exception) {
       throw new BadRequestException("board", "board update failed due to persistence state");
     }

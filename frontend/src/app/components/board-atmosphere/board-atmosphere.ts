@@ -5,9 +5,10 @@ import { SiteThemeService } from '../../services/site-theme.service';
 import type { BoardAppearance } from '../../models/board';
 import { AtmosphereParticles } from '../../themes/atmosphere-particles';
 import { GridAtmosphereComponent } from '../grid-atmosphere/grid-atmosphere';
+import { BerryAuraComponent } from '../berry-aura/berry-aura';
 
 @Component({
-  selector: 'app-board-atmosphere', standalone: true, imports: [GridAtmosphereComponent, LavaAtmosphereComponent, StarAtmosphereComponent],
+  selector: 'app-board-atmosphere', standalone: true, imports: [BerryAuraComponent, GridAtmosphereComponent, LavaAtmosphereComponent, StarAtmosphereComponent],
   templateUrl: './board-atmosphere.html', styles: [':host { display: contents; }'],
 })
 export class BoardAtmosphereComponent {

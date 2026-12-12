@@ -1,6 +1,8 @@
 import type { BoardAppearance } from '../models/board';
 type Intensity = 'light' | 'medium' | 'heavy';
 
+const NO_PARTICLES: readonly never[] = [];
+
 /** Stable seeded fields shared by the board's decorative patterns. */
 export class AtmosphereParticles {
   // Stable, uneven positions and timing avoid re-randomizing on every change detection.
@@ -50,8 +52,11 @@ export class AtmosphereParticles {
   screenDroplets(intensity: Intensity) { return this.dropletLevels[intensity]; }
   particles(pattern: BoardAppearance['pattern'], intensity: Intensity) {
     if (pattern === 'bokeh') return this.allAtmosphereParticles.slice(0, { light: 18, medium: 30, heavy: 44 }[intensity]).map((p, i) => ({ ...p, size: 25 + p.depth ** 2 * 150, duration: 22 + p.duration * 2, tint: ['#ffc891', '#f4a3be', '#d9b5ef', '#8dcbd8', '#b9dca5', '#f8dfb0'][i % 6] }));
-    // Lava and Stars draw on their own canvases.
-    if (pattern === 'lava' || pattern === 'stars') return [];
-    return (pattern === 'wave' ? this.waveParticleLevels : pattern === 'rainfall' ? this.rainLevels : pattern === 'snow' ? this.snowParticleLevels : this.particleLevels)[intensity];
+    // Only these patterns style the particle elements. Lava, Stars and Meteor draw on their own
+    // canvases, and the older background patterns are plain CSS: particles there would be
+    // hundreds of elements nobody can see.
+    const levels = pattern === 'wave' ? this.waveParticleLevels : pattern === 'rainfall' ? this.rainLevels
+      : pattern === 'snow' ? this.snowParticleLevels : pattern === 'sakura' ? this.particleLevels : null;
+    return levels ? levels[intensity] : NO_PARTICLES;
   }
 }

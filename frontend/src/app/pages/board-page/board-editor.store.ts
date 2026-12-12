@@ -129,6 +129,11 @@ export class BoardEditorStore {
   // Widget edit session.
   private readonly session = signal<EditSession | null>(null);
   readonly editing = computed(() => this.session() !== null);
+  /** Editing one widget straight from the board view: the edit session runs, but the page stays in view mode. */
+  readonly quickEdit = signal(false);
+  readonly quickLoading = signal(false);
+  /** The full Edit mode: profile fields, the widget library and the editable grid. */
+  readonly editMode = computed(() => this.editing() && !this.quickEdit());
   readonly editorLoading = signal(false);
   readonly widgetsSaving = signal(false);
   readonly widgetError = signal('');
@@ -291,7 +296,11 @@ export class BoardEditorStore {
 
   /** Settings save automatically; a failure keeps the drafts and reopens the panel. */
   saveSettings(onError?: () => void) {
-    if (!this.canEdit() || !this.settings.changed()) return;
+    if (!this.canEdit()) return;
+    if (!this.settings.changed()) {
+      this.settings.tidyIdentity();
+      return;
+    }
     if (this.settingsReloading() || this.identitySaving() || this.editing() || this.deletingBoard()) {
       return;
     }
@@ -336,7 +345,11 @@ export class BoardEditorStore {
           const params = this.route.snapshot.paramMap;
           // The main-board view (/:username) has no slug in its URL, so a rename keeps it in place.
           const slugChanged = !this.readOnly() && params.get('boardId') !== board.boardUrl;
-          if (slugChanged || params.get('username') !== board.ownerUsername) {
+          // An old /b/:slug link has no username in its URL. It stays where it is unless the
+          // slug itself changed; moving on every save would close the settings panel.
+          const routeUsername = params.get('username');
+          const ownerChanged = routeUsername !== null && routeUsername !== board.ownerUsername;
+          if (slugChanged || ownerChanged) {
             void this.router.navigateByUrl(boardRoute(board));
           }
         },
@@ -427,7 +440,7 @@ export class BoardEditorStore {
 
   /** Load a coherent editor snapshot rather than editing the possibly stale displayed board. */
   requestEdit(board: Board) {
-    if (!this.editable() || this.settingsReloading() || this.editorLoading()) return;
+    if (!this.editable() || this.settingsReloading() || this.editorLoading() || this.quickLoading() || this.editing()) return;
     if (this.busy()) return;
     if (this.hasUnsavedChanges()) {
       this.widgetError.set('Save or cancel the board settings changes before editing widgets.');
@@ -446,6 +459,48 @@ export class BoardEditorStore {
       .subscribe({
         next: (snapshot) => {
           if (this.activeBoardUrl === boardUrl) this.startEdit(snapshot.board, snapshot.widgets);
+        },
+        error: (error) =>
+          this.widgetError.set(
+            getApiErrorMessage(error, 'Unable to load the editor. Please try again.'),
+          ),
+      });
+  }
+
+  /**
+   * Edit one widget from the board view. Loads the same coherent snapshot as Edit mode, then
+   * hands that widget's draft to the caller to open. The rest of the page stays as it is.
+   */
+  requestQuickEdit(board: Board, widgetId: number, open: (draft: EditorDraft) => void) {
+    if (!this.editable() || this.settingsReloading() || this.editorLoading() || this.quickLoading() || this.editing()) return;
+    if (this.busy()) return;
+    if (this.hasUnsavedChanges()) {
+      this.widgetError.set('Save or cancel the board settings changes before editing widgets.');
+      return;
+    }
+    this.quickLoading.set(true);
+    this.widgetError.set('');
+    const boardUrl = this.activeBoardUrl || board.boardUrl;
+    this.boardService
+      .getEditor(boardUrl)
+      .pipe(
+        this.untilAccessReset(),
+        finalize(() => this.quickLoading.set(false)),
+      )
+      .subscribe({
+        next: (snapshot) => {
+          if (this.activeBoardUrl !== boardUrl) return;
+          this.quickEdit.set(true);
+          this.startEdit(snapshot.board, snapshot.widgets);
+          const draft = this.drafts().find((candidate) => candidate.id === widgetId);
+          if (!this.editing() || !draft) {
+            // Removed in another tab since this page loaded.
+            this.cancelEdit();
+            this.widgetError.set('That widget is no longer on this board.');
+            this.reload();
+            return;
+          }
+          open(draft);
         },
         error: (error) =>
           this.widgetError.set(
@@ -486,6 +541,7 @@ export class BoardEditorStore {
 
   cancelEdit() {
     this.session.set(null);
+    this.quickEdit.set(false);
     this.widgetsSaving.set(false);
     this.widgetError.set('');
     this.boardName.set('');
@@ -505,7 +561,12 @@ export class BoardEditorStore {
     this.reload();
   }
 
-  saveEdit() {
+  /**
+   * @param onSaved lets the caller finish an animation after a successful save, before the
+   *   session ends and the saved board is shown; it must call `finish` when done.
+   * @param onFailed is told why the server refused the save.
+   */
+  saveEdit(onSaved?: (finish: () => void) => void, onFailed?: (message: string) => void) {
     const session = this.session();
     if (!this.editable() || !session || this.widgetsSaving() || this.deletingBoard()) return;
     const boardUrl = this.activeBoardUrl.trim();
@@ -525,20 +586,22 @@ export class BoardEditorStore {
       }
     }
 
-    const name = this.boardName().trim();
     const headline = this.headline().trim();
     const profileName = this.profileName().trim();
+    // The board's title has no field of its own; a missing one takes the Name the editor shows.
+    const name = this.boardName().trim() || profileName;
     const rawWebsite = this.website().trim();
     const website = rawWebsite ? normalizeHttpUrl(rawWebsite) : '';
+    // The Bio is optional. Messages use the labels on the fields: Name, Bio, Link.
     const error =
-      !name || !headline
-        ? 'Title and description are required.'
-        : name.length > 255 || headline.length > 255
-          ? 'Title and description must be at most 255 characters.'
-          : session.version === null
-            ? 'Unable to determine board version. Cancel and reopen the editor.'
-            : !profileName || profileName.length > 255
-              ? 'Enter a name of 1–255 characters.'
+      !profileName || profileName.length > 255
+        ? 'Enter a name of 1–255 characters.'
+        : name.length > 255
+          ? 'The board title must be at most 255 characters.'
+          : headline.length > 255
+            ? 'The Bio must be at most 255 characters.'
+            : session.version === null
+              ? 'Unable to determine board version. Cancel and reopen the editor.'
               : website === null || website.length > 2048
                 ? 'Enter a valid website address, such as example.com.'
                 : '';
@@ -565,12 +628,36 @@ export class BoardEditorStore {
       .subscribe({
         next: () => {
           if (profileName !== session.profileName) this.userStore.refreshMyProfile();
-          this.cancelEdit();
-          this.reload();
+          const finish = () => {
+            this.cancelEdit();
+            this.reload();
+          };
+          if (onSaved) onSaved(finish);
+          else finish();
         },
-        error: (error) =>
-          this.widgetError.set(getApiErrorMessage(error, 'Unable to save widget changes.')),
+        error: (error) => {
+          const message = getApiErrorMessage(error, 'Unable to save widget changes.');
+          this.widgetError.set(message);
+          onFailed?.(message);
+        },
       });
+  }
+
+  /**
+   * Delete the one widget being edited from the board view, and save at once. If the save does
+   * not go through, the edit ends, the reason is shown and the board is left as it was.
+   */
+  quickDelete(draft: EditorDraft, failed: () => void) {
+    if (!this.quickEdit() || this.widgetsSaving()) return;
+    const fail = (message: string) => {
+      this.cancelEdit();
+      this.widgetError.set(message);
+      failed();
+    };
+    this.deleteDraft(draft);
+    this.saveEdit(undefined, fail);
+    // Not started at all, for example because the board's own details no longer validate.
+    if (this.editing() && !this.widgetsSaving()) fail(this.widgetError() || 'Unable to delete the widget.');
   }
 
   addDraft(type: 'link' | 'embed' | 'map'): EditorDraft | undefined {
@@ -624,7 +711,9 @@ export class BoardEditorStore {
   restoreDraft(snapshot: EditorDraft, index: number) {
     const drafts = this.drafts().filter((draft) => draft.key !== snapshot.key);
     drafts.splice(index, 0, snapshot);
-    this.drafts.set(withNormalizedOrder(drafts));
+    // Keep every draft's own order number: renumbering here would make an untouched board with
+    // gaps in its saved order look edited. Saving renumbers by position anyway.
+    this.drafts.set(drafts);
     this.clearDraftError(snapshot.key);
   }
 
@@ -642,8 +731,8 @@ export class BoardEditorStore {
       return;
     }
     this.activeBoardUrl = state.board.boardUrl;
-    this.loadPermissions(state.board.boardUrl);
     const boardChanged = state.board.id !== this.settings.boardId();
+    this.loadPermissions(state.board.boardUrl, !boardChanged);
     if (boardChanged || !this.hasUnsavedChanges()) {
       if (this.editing()) this.cancelEdit();
       if (boardChanged) this.setNotice('');
@@ -652,9 +741,14 @@ export class BoardEditorStore {
     }
   }
 
-  private loadPermissions(boardUrl: string) {
+  /**
+   * @param sameBoard a refresh of the board already shown (after Save or Cancel) keeps the last
+   *   answer until the new one arrives, so Edit and Board Settings do not blink. A different
+   *   board, a route change or an account change starts from "cannot edit".
+   */
+  private loadPermissions(boardUrl: string, sameBoard: boolean) {
     this.permissionsRequest?.unsubscribe();
-    this.canEdit.set(false);
+    if (!sameBoard) this.canEdit.set(false);
     this.permissionsRequest = this.boardService
       .getBoardPermissions(boardUrl)
       .pipe(takeUntilDestroyed(this.destroyRef))

@@ -75,6 +75,10 @@ public class AuthService {
     if (!signupAttempts.tryAcquire(sourceIp)) {
       throw new ApiException(HttpStatus.TOO_MANY_REQUESTS, "Too many sign-up attempts. Try again later.");
     }
+    if (exceedsBcryptLimit(request.password())) {
+      throw new BadRequestException("password",
+          "password must be at most 72 bytes; accented, non-Latin and emoji characters count for more than one");
+    }
     String normalizedEmail = normalizeEmail(request.email());
     String normalizedUsername = normalizeUsername(request.username());
     if (normalizedUsername.isEmpty()) {
@@ -120,7 +124,7 @@ public class AuthService {
       if (suppliedPassword == null || suppliedPassword.isBlank()) {
         throw new BadRequestException("auth", "password is required");
       }
-      if (suppliedPassword.length() < 8 || suppliedPassword.length() > 72) {
+      if (suppliedPassword.length() < 8 || exceedsBcryptLimit(suppliedPassword)) {
         throw new BadRequestException("auth", "password must be between 8 and 72 characters");
       }
     }
@@ -172,8 +176,7 @@ public class AuthService {
     AppUserEntity user = appUserRepository.lockById(sessionUser.getId())
         .orElseThrow(() -> AuthException.unauthorized("Session user no longer exists"));
     // bcrypt reads at most 72 bytes, which can be fewer than 72 characters.
-    if (newPassword == null || newPassword.length() < 8
-        || newPassword.getBytes(StandardCharsets.UTF_8).length > 72) {
+    if (newPassword == null || newPassword.length() < 8 || exceedsBcryptLimit(newPassword)) {
       throw new BadRequestException("newPassword", "New password must be at least 8 characters and at most 72 bytes");
     }
     requireCurrentPassword(user, currentPassword, sourceIp);
@@ -271,6 +274,11 @@ public class AuthService {
         user.getUsername(),
         user.getEmail(),
         user.getRole());
+  }
+
+  /** bcrypt reads at most 72 bytes, which can be fewer than 72 characters. */
+  private static boolean exceedsBcryptLimit(String password) {
+    return password.getBytes(StandardCharsets.UTF_8).length > 72;
   }
 
   private static String requireToken(String bearerToken) {

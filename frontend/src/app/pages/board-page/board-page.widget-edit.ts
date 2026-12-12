@@ -11,7 +11,8 @@ export type WidgetType =
 
 export type WidgetDraft = {
   id?: number;
-  type: WidgetType;
+  /** A WidgetType, or a saved type this version does not know, which is kept exactly as it is. */
+  type: WidgetType | (string & {});
   title: string;
   layout: string;
   enabled: boolean;
@@ -30,7 +31,7 @@ export function toWidgetDraft(widget: Widget): WidgetDraft {
   return {
     id: widget.id,
     config: { ...widget.config },
-    type: normalizeWidgetType(widget.type),
+    type: widget.type,
     title: widget.title,
     layout: widget.layout,
     enabled: widget.enabled,
@@ -94,15 +95,20 @@ export function buildWidgetPayload(draft: WidgetDraft): UpsertWidgetRequest {
     };
   }
 
-  const places = draft.placesText
-    .split('\n')
-    .map((line) => line.trim())
-    .filter((line) => line.length > 0);
+  if (draft.type === 'map') {
+    const places = draft.placesText
+      .split('\n')
+      .map((line) => line.trim())
+      .filter((line) => line.length > 0);
 
-  return {
-    ...base,
-    config: { ...config, places },
-  };
+    return {
+      ...base,
+      config: { ...config, places },
+    };
+  }
+
+  // A type this version does not know: its settings pass through untouched.
+  return { ...base, config: { ...draft.config } };
 }
 
 /**
@@ -181,21 +187,6 @@ export function getWidgetValidationMessage(draft: WidgetDraft): string {
     return 'Embeds need an https:// URL.';
   }
   return '';
-}
-
-export function normalizeWidgetType(type: string): WidgetType {
-  if (
-    type === 'embed' ||
-    type === 'map' ||
-    type === 'link' ||
-    type === 'user-settings' ||
-    type === 'admin-settings' ||
-    type === 'signin' ||
-    type === 'signup'
-  ) {
-    return type;
-  }
-  return 'embed';
 }
 
 export function normalizeHttpUrl(raw: string): string | null {

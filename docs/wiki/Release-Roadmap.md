@@ -1,6 +1,6 @@
 # Release roadmap
 
-**Current release: 1.6.6.** A security and bug-fix release; see [1.6.6 scope](#166-scope) below. Migrations V43–V45 run when this release's backend first starts; V44 erases stored visitor addresses and cannot be undone. 1.6.4 and migrations V40–V42 are deployed. About remains Version 26.1; hosted deployment status is tracked separately in [Deployment](Deployment).
+**Current release: 1.6.7.** The rest of the known bug list and a round of interface changes; see [1.6.7 scope](#167-scope) below. No database migrations. 1.6.6 and migrations V43–V45 are deployed. About remains Version 26.1; hosted deployment status is tracked separately in [Deployment](Deployment).
 
 | Version | Scope | Status |
 | --- | --- | --- |
@@ -28,7 +28,8 @@
 | 1.6.3 | Board/editor consolidation, rendering and cache optimization, and Safari measurements | Committed as `45e471d` |
 | 1.6.4 | Simplification pass, Stars and Lava rebuilds, per-board themes, and theme id rename | Committed as `ef8d1fd`; deployed |
 | 1.6.5 | Local setup links, TypeScript editor config, and project map checker | Committed as `4e03f38` |
-| 1.6.6 | Security hardening (system boards, embeds, Content-Security-Policy, rate limits, account security, stored addresses) and the "fix first" bug list | Committed |
+| 1.6.6 | Security hardening (system boards, embeds, Content-Security-Policy, rate limits, account security, stored addresses) and the "fix first" bug list | Committed as `98d31a6`; deployed |
+| 1.6.7 | Smaller-bugs list, Berry pearl wallpaper, SF Symbols icons, dock hover labels, text panel buttons, and editing one widget from the board | Committed |
 | 1.7.0 | Widget library expansion I | Later |
 | 1.8.0 | Widget library expansion II | Later |
 | 1.9.0 | Insights I | Later |
@@ -45,6 +46,25 @@ See [Pages and editing](Pages-and-Editing), [API reference](API-Reference), [ver
 ## 1.2.1 documentation notes
 
 README, wiki, and Obsidian tracking now reflect the URL implementation and one-command Docker preview. Existing wiki page names remain so bookmarks work. Search and appearance persistence have since been implemented; 1.6.0 completes the current access rules, while richer insights remain planned.
+
+## 1.6.7 scope
+
+**Interface**
+
+- Berry has a new wallpaper: four soft, slowly drifting color fields that adapt to the board color and to dark mode. Its theme picker preview is a small version of it.
+- Icons are Apple SF Symbols, as a trial (see [Appearance and panels](Board-Appearance-and-Panels)).
+- Hovering a dock dot shows its name as plain text above the dock: Home, Search, and your `@username`.
+- The Account panel's Insights and board buttons are text buttons; the board button shows your main board's name. Board Settings' switcher is a **Boards** text button.
+- On your own board, hovering a widget shows a "more" button that edits just that widget, with Save, Cancel, and Delete, without entering Edit mode.
+
+**Fixes**
+
+- Board library, old `/b/` links, the "Board deleted" notice, stuck "Unsaved board settings", buttons blinking after Save, and order gaps marking a board as changed.
+- Bio is optional; messages name the Name and Bio fields. Unknown widget types are no longer turned into Embed.
+- Lava repaints with reduced motion on and recovers after a lost graphics context. Old patterns no longer create invisible elements.
+- The Instagram card says what state it is in. A photo that loads after a failure shows again.
+- Sign-in stops on an empty password and follows `?mode=signup`. Board and user addresses are encoded in API calls. Colors in 3, 4, 6 and 8 digit hex are read correctly.
+- Signup with a password over 72 bytes answers 400 instead of 500. A long view source is a 400. A taken username is a 409 in profile settings too. Errors outside the controllers use the API's own shape. `POST /api/board` answers 201. A version clash on board settings is a 409. `mine` and `by-owner` are reserved board URLs.
 
 ## 1.6.6 scope
 

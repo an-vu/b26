@@ -86,6 +86,25 @@ class AuthApiIntegrationTest extends ApiIntegrationTestSupport {
   }
 
   @Test
+  void passwordsLongerThanBcryptReadsAreRefusedInsteadOfCrashing() throws Exception {
+    // 30 three-byte characters: under 72 characters, over 72 bytes.
+    String tooManyBytes = "\u4e2d".repeat(30);
+    String email = "bytes-" + UUID.randomUUID() + "@example.com";
+    mockMvc.perform(post("/api/auth/signup").contentType(MediaType.APPLICATION_JSON)
+        .content(objectMapper.writeValueAsString(java.util.Map.of("email", email, "password", tooManyBytes))))
+        .andExpect(status().isBadRequest())
+        .andExpect(jsonPath("$.errors[0].field").value("password"));
+    assertFalse(appUserRepository.findByEmailIgnoreCase(email).isPresent());
+    mockMvc.perform(signin(signup(), tooManyBytes)).andExpect(status().isBadRequest());
+    // 24 three-byte characters are exactly 72 bytes and work end to end.
+    String atLimit = "\u4e2d".repeat(24);
+    mockMvc.perform(post("/api/auth/signup").contentType(MediaType.APPLICATION_JSON)
+        .content(objectMapper.writeValueAsString(java.util.Map.of("email", email, "password", atLimit))))
+        .andExpect(status().isCreated());
+    mockMvc.perform(signin(email, atLimit)).andExpect(status().isOk());
+  }
+
+  @Test
   void wrongGuessesFromAnotherAddressDoNotLockTheOwnerOut() throws Exception {
     String email = signup();
     for (int i = 0; i < 6; i++) {
@@ -157,7 +176,7 @@ class AuthApiIntegrationTest extends ApiIntegrationTestSupport {
     String token = session(email, "test-password-123");
     String bystander = session(signup(), "test-password-123");
     String userId = appUserRepository.findByEmailIgnoreCase(email).orElseThrow().getId();
-    mockMvc.perform(post(API_BOARD).header(AUTHORIZATION_HEADER, token)).andExpect(status().isOk());
+    mockMvc.perform(post(API_BOARD).header(AUTHORIZATION_HEADER, token)).andExpect(status().isCreated());
     var boards = boardRepository.findByOwnerUserIdOrderByUpdatedAtDescBoardNameAsc(userId);
     assertEquals(2, boards.size());
     String boardId = boards.get(0).getId();

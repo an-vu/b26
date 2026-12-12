@@ -113,6 +113,31 @@
   .navigation-orb__icon { opacity: 1; }
 }
 
+/* Hover labels for the three dots: plain text just above the dock. Home lines up with the left
+   of its dot, Search is centered, and the account name ends at the right of its dot. The text
+   uses the dock's own ink with a soft glow of the dock's surface color behind it, so it stays
+   readable over a wallpaper or a widget. The buttons keep their aria-labels. */
+.orb-label {
+  position: absolute; bottom: calc(100% + 15px + 2px); z-index: 3;
+  padding: 6px 8px; white-space: nowrap;
+  font-size: 15px; font-weight: 600; line-height: 1.2; letter-spacing: -.005em;
+  color: var(--theme-text);
+  text-shadow: 0 0 2px var(--theme-surface), 0 0 6px var(--theme-surface), 0 0 12px var(--theme-surface);
+  pointer-events: none;
+  opacity: 0; transform: translate(var(--orb-label-x, 0), 5px);
+  transition: opacity 200ms ease, transform 240ms cubic-bezier(.2, .7, .2, 1);
+}
+/* The padding only gives the glow room, so each label is pulled back by it to line up with its dot. */
+.orb-label--start { left: -8px; }
+.orb-label--center { left: 50%; --orb-label-x: -50%; }
+/* Ends at its dot and grows leftward; a long name is cut where it would leave the dock. */
+.orb-label--end { right: -8px; max-width: calc(3 * var(--orb-size) + 16px + 15px + 16px); overflow: hidden; text-overflow: ellipsis; }
+.navigation-orb:hover .orb-label,
+.navigation-orb:focus-visible .orb-label { opacity: 1; transform: translate(var(--orb-label-x, 0), 0); }
+/* An open panel sits in the same place. */
+.bottom-actions-left[data-active-panel] .orb-label { opacity: 0; }
+@media (prefers-reduced-motion: reduce) { .orb-label { transition: opacity 120ms linear; transform: translate(var(--orb-label-x, 0), 0); } }
+
 /* Navigation colors from the shared palette. */
 .navigation-orb[aria-label='Home'] { --orb-dot: var(--palette-cyan); }
 .navigation-orb[aria-label='Search'] { --orb-dot: var(--palette-blue); }

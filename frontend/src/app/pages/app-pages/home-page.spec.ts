@@ -4,6 +4,7 @@ import { provideHttpClient } from '@angular/common/http';
 import { BehaviorSubject, of, throwError } from 'rxjs';
 import { DEFAULT_HOME_APPEARANCE } from '../../models/home-appearance';
 import { BoardService } from '../../services/board.service';
+import { BoardStoreService } from '../../services/board-store.service';
 import { HomePageComponent } from './home-page';
 import { SiteNavigationComponent } from '../../components/site-navigation/site-navigation';
 import { Router } from '@angular/router';
@@ -45,6 +46,19 @@ describe('Home and shared navigation', () => {
     expect(element.querySelector('.account-link')?.textContent).toContain('Sign In');
     document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); fixture.detectChanges();
     expect(element.querySelector('.account-menu')).toBeNull();
+  });
+  it('shows an account notice such as "Board deleted" on app pages, with a way to dismiss it', () => {
+    const fixture = TestBed.createComponent(HomePageComponent); fixture.detectChanges();
+    const element = fixture.nativeElement as HTMLElement;
+    const boards = TestBed.inject(BoardStoreService);
+    expect(element.querySelector('.app-page-notice')).toBeNull();
+    boards.setNotice('Board "Trips" deleted.'); fixture.detectChanges();
+    const notice = element.querySelector('.app-page-notice')!;
+    expect(notice.getAttribute('role')).toBe('status');
+    expect(notice.textContent).toContain('Board "Trips" deleted.');
+    notice.querySelector('button')!.click(); fixture.detectChanges();
+    expect(boards.notice()).toBe('');
+    expect(element.querySelector('.app-page-notice')).toBeNull();
   });
   it('tracks only the active Search or Account icon while its panel is open', () => {
     const fixture = TestBed.createComponent(HomePageComponent); fixture.detectChanges();

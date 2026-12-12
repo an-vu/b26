@@ -16,6 +16,6 @@ export class InsightsService {
   }
 
   getSummary(boardId: string): Observable<InsightsSummary> {
-    return this.http.get<InsightsSummary>(`/api/insights/${boardId}/summary`);
+    return this.http.get<InsightsSummary>(`/api/insights/${encodeURIComponent(boardId)}/summary`);
   }
 }

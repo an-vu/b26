@@ -107,6 +107,50 @@ describe('Instagram Social widget', () => {
     visible.next(false); visible.next(true); vi.advanceTimersByTime(6000);
     http.expectNone(request => request.url.includes('/instagram'));
   });
+  it.each([
+    ['private', 'Private account'], ['unavailable', 'Unavailable right now'], ['not_configured', 'Not set up'], ['ready', ''],
+  ])('says why there is no follower count when Instagram answers %s', (status, note) => {
+    const fixture = TestBed.createComponent(LinkWidgetComponent);
+    fixture.componentRef.setInput('boardId', 'board-id');
+    fixture.componentRef.setInput('widget', { id: 42, type: 'link', layout: 'span-2', config: { url: 'instagram.com/instagram' } });
+    fixture.detectChanges(); vi.advanceTimersByTime(0);
+    TestBed.inject(HttpTestingController).expectOne('/api/board/board-id/widgets/42/instagram?expectedUsername=instagram')
+      .flush({ status, followersCount: status === 'ready' ? 5 : null, posts: [] });
+    fixture.detectChanges();
+    expect(fixture.componentInstance.instagramNote).toBe(note);
+    expect(fixture.nativeElement.querySelector('.social-note')?.textContent ?? '').toBe(note);
+  });
+  it('says it is loading, and says so when it stops checking after the last try', () => {
+    const fixture = TestBed.createComponent(LinkWidgetComponent);
+    const http = TestBed.inject(HttpTestingController);
+    fixture.componentRef.setInput('boardId', 'board-id');
+    fixture.componentRef.setInput('widget', { id: 42, type: 'link', layout: 'span-2', config: { url: 'instagram.com/instagram' } });
+    fixture.detectChanges();
+    expect(fixture.componentInstance.instagramNote).toBe('');
+    for (let attempt = 0; attempt < 31; attempt++) {
+      vi.advanceTimersByTime(attempt === 0 ? 0 : 3000);
+      http.expectOne('/api/board/board-id/widgets/42/instagram?expectedUsername=instagram')
+        .flush({ status: 'loading', followersCount: null, posts: [] });
+      if (attempt === 0) { fixture.detectChanges(); expect(fixture.nativeElement.querySelector('.social-note').textContent).toBe('Loading…'); }
+    }
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('.social-note').textContent).toBe('Still loading. Reload to check again.');
+    vi.advanceTimersByTime(9000);
+    http.expectNone(request => request.url.includes('/instagram'));
+    // A different profile starts over.
+    fixture.componentRef.setInput('widget', { id: 42, type: 'link', layout: 'span-2', config: { url: 'instagram.com/other' } });
+    fixture.detectChanges(); vi.advanceTimersByTime(0);
+    expect(fixture.componentInstance.instagramNote).toBe('');
+    http.expectOne('/api/board/board-id/widgets/42/instagram?expectedUsername=other').flush({ status: 'ready', followersCount: 1, posts: [] });
+  });
+  it('shows a photo again when a later one loads in a spot whose earlier photo failed', () => {
+    const fixture = TestBed.createComponent(LinkWidgetComponent);
+    const image = document.createElement('img');
+    fixture.componentInstance.hideFailedImage({ target: image } as unknown as Event);
+    expect(image.style.visibility).toBe('hidden');
+    fixture.componentInstance.showLoadedImage({ target: image } as unknown as Event);
+    expect(image.style.visibility).toBe('');
+  });
   it('does not fetch from an unsaved picker preview', () => {
     const fixture = TestBed.createComponent(LinkWidgetComponent);
     fixture.componentRef.setInput('widget', { id: -1, type: 'link', config: { url: 'instagram.com/instagram' } });

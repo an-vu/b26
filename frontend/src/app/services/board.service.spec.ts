@@ -58,4 +58,34 @@ describe('BoardService', () => {
       headline: 'H',
     });
   });
+
+  it('encodes board URLs and usernames wherever they are placed in a request path', () => {
+    const odd = 'a/b?c#d';
+    const encoded = 'a%2Fb%3Fc%23d';
+    const requests: [() => void, string, string][] = [
+      [() => service.getBoard(odd).subscribe(), 'GET', `/api/board/${encoded}`],
+      [() => service.getEditor(odd).subscribe(), 'GET', `/api/board/${encoded}/editor`],
+      [() => service.saveEditor(odd, { version: 1, name: 'n', headline: '', widgets: [] }).subscribe(), 'PUT', `/api/board/${encoded}/editor`],
+      [() => service.getBoardForUsername(odd, odd).subscribe(), 'GET', `/api/board/by-owner/${encoded}/${encoded}`],
+      [() => service.deleteBoard(odd).subscribe(), 'DELETE', `/api/board/${encoded}`],
+      [() => service.updateBoardIdentity(odd, { boardName: 'n', boardUrl: 'u' }).subscribe(), 'PATCH', `/api/board/${encoded}/identity`],
+      [() => service.updateBoardVisibility(odd, 'public', 1).subscribe(), 'PATCH', `/api/board/${encoded}/visibility`],
+      [() => service.getBoardPermissions(odd).subscribe(), 'GET', `/api/board/${encoded}/permissions`],
+      [() => service.getWidgets(odd).subscribe(), 'GET', `/api/board/${encoded}/widgets`],
+      [() => service.getUserMainBoard(odd).subscribe(), 'GET', `/api/users/${encoded}/main-board`],
+    ];
+    for (const [send, method, url] of requests) {
+      send();
+      const request = httpMock.expectOne(url);
+      expect(request.request.method).toBe(method);
+      request.flush({});
+    }
+  });
+
+  it('treats any success status as success when a board is created', () => {
+    let created: unknown;
+    service.createBoard().subscribe(board => created = board);
+    httpMock.expectOne('/api/board').flush({ id: 'new', boardUrl: 'board-1' }, { status: 201, statusText: 'Created' });
+    expect(created).toEqual({ id: 'new', boardUrl: 'board-1' });
+  });
 });

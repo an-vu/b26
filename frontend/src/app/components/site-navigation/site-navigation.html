@@ -26,13 +26,16 @@
       <div class="bottom-actions-left" [attr.data-active-panel]="accountOpen() ? 'account' : userSearch.isOpen() ? 'search' : null">
         <button type="button" aria-label="Home" class="bottom-action-button orb-button navigation-orb" routerLink="/">
           <span class="orb-button__dot" aria-hidden="true"><app-icon name="home" svgClass="navigation-orb__icon" /></span>
+          <span class="orb-label orb-label--start" aria-hidden="true">Home</span>
         </button>
         <button type="button" aria-label="Search" class="bottom-action-button orb-button navigation-orb" (click)="closeAccount(); userSearch.open($event)" aria-haspopup="dialog">
           <span class="orb-button__dot" aria-hidden="true"><app-icon name="search" svgClass="navigation-orb__icon" /></span>
+          <span class="orb-label orb-label--center" aria-hidden="true">Search</span>
         </button>
         <div class="account-menu-wrap" appPanelBehavior [panelOpen]="accountOpen()" [panelInternalView]="accountSettingsOpen()" (panelDismiss)="dismissAccount($event)">
           <button type="button" aria-label="Account" class="bottom-action-button orb-button navigation-orb" (click)="userSearch.close(false); toggleAccount()" [attr.aria-expanded]="accountOpen()">
             <span class="orb-button__dot" aria-hidden="true"><app-icon name="account" svgClass="navigation-orb__icon" /></span>
+            <span class="orb-label orb-label--end" aria-hidden="true">{{ accountLabel() }}</span>
           </button>
           @if (accountOpen()) {
           <div appPanel animate.leave="panel-slide-down" class="account-menu account-panel utility-panel toolbar-panel toolbar-panel--left" role="region" aria-label="Account">
@@ -61,10 +64,9 @@
             }
             @if (user(); as user) {
             <div panelActions class="board-settings-tools account-tools panel-actions">
-              <button type="button" class="app-button nav-icon-button app-button--icon" aria-label="Insights" routerLink="/insights" (click)="closeAccount()">
-                <app-icon name="insights" />
-              </button>
-              <button type="button" class="app-button my-board-button panel-action-main" [routerLink]="['/', user.username]" (click)="closeAccount()">My Board</button>
+              <button type="button" class="app-button panel-action-main" routerLink="/insights" (click)="closeAccount()">Insights</button>
+              <button type="button" class="app-button my-board-button panel-action-main" [routerLink]="['/', user.username]" (click)="closeAccount()"
+                [attr.title]="'Your main page, /' + user.username"><span class="my-board-name">{{ mainBoardLabel() }}</span></button>
               <button type="button" class="app-button nav-icon-button app-button--icon" aria-label="More" [attr.aria-expanded]="accountSettingsOpen()" (click)="toggleAccountSettings()">
                 <app-icon name="more" />
               </button>

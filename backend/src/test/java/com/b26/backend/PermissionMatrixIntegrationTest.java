@@ -311,7 +311,7 @@ class PermissionMatrixIntegrationTest extends ApiIntegrationTestSupport {
 
   private BoardEntity createBoard(Actor actor) throws Exception {
     var result = mockMvc.perform(post(API_BOARD).header(AUTHORIZATION_HEADER, actor.token()))
-        .andExpect(status().isOk()).andReturn();
+        .andExpect(status().isCreated()).andReturn();
     String id = objectMapper.readTree(result.getResponse().getContentAsString()).get("id").asText();
     return boardRepository.findById(id).orElseThrow();
   }

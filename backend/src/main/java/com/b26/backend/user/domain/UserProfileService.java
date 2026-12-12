@@ -40,7 +40,7 @@ public class UserProfileService {
       throw new BadRequestException("profile", "username is reserved");
     }
     if (appUserRepository.existsByUsernameAndIdNot(normalizedUsername, user.getId())) {
-      throw new BadRequestException("profile", "username is already used: " + normalizedUsername);
+      throw new ConflictException("username already in use");
     }
 
     // Email is the sign-in identifier, so it can be changed but never removed.

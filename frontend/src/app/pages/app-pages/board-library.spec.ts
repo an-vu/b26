@@ -8,11 +8,15 @@ import { BoardService } from '../../services/board.service';
 import { BoardStoreService } from '../../services/board-store.service';
 import { UserStoreService } from '../../services/user-store.service';
 import { AccountLoadingService } from '../../services/account-loading.service';
+import { AuthService } from '../../services/auth.service';
+import { BehaviorSubject } from 'rxjs';
+import type { AuthUser } from '../../models/auth';
 import { Board, UserProfile } from '../../models/board';
 
 const board: Board = { id: 'a', boardUrl: 'first', boardName: 'First', name: '', headline: '', version: 3, visibility: 'private' };
-function setup(mainId = '') {
-  const profile = signal<UserProfile | null>({userId: 'alice', username: 'alice', displayName: 'Alice', email: null});
+function setup(mainId = '', initialProfile: UserProfile | null = {userId: 'alice', username: 'alice', displayName: 'Alice', email: null}) {
+  const profile = signal<UserProfile | null>(initialProfile);
+  const sessionUser = new BehaviorSubject<AuthUser | null>(null);
   const service = {
     getMyBoards: vi.fn(() => of([board])), getMyPreferences: vi.fn(() => of({mainBoardId: mainId})), getHomeAppearance: vi.fn(() => of(null)),
     updateBoardVisibility: vi.fn(() => of({...board, visibility: 'public'})),
@@ -22,12 +26,14 @@ function setup(mainId = '') {
     {provide: BoardService, useValue: service}, provideRouter([]),
     {provide: BoardStoreService, useValue: {refreshBoards: vi.fn()}},
     {provide: UserStoreService, useValue: {setMainBoardId: vi.fn(), profile}},
+    {provide: AuthService, useValue: {user$: sessionUser}},
   ]});
   const fixture = TestBed.createComponent(BoardLibraryComponent);
   TestBed.tick();
   /** Simulate the user store changing account, then let the component's effect run. */
   const setProfile = (next: UserProfile | null) => { profile.set(next); TestBed.tick(); };
-  return {service, profile, setProfile, fixture};
+  const setSessionUser = (next: AuthUser | null) => { sessionUser.next(next); TestBed.tick(); };
+  return {service, profile, setProfile, setSessionUser, fixture};
 }
 describe('Board library while the account loads', () => {
   it('shows loading instead of the sign-in prompt until the account is known', () => {
@@ -41,6 +47,30 @@ describe('Board library while the account loads', () => {
     expect(fixture.nativeElement.textContent).not.toContain('Sign in to manage your boards.');
     loading.loadingProfile.set(false); fixture.detectChanges();
     expect(fixture.nativeElement.textContent).toContain('Sign in to manage your boards.');
+  });
+});
+describe('Board library when the profile cannot be loaded', () => {
+  it('still shows the signed-in account its boards instead of asking it to sign in', () => {
+    const {service, setSessionUser, fixture} = setup('', null);
+    fixture.detectChanges();
+    expect(fixture.nativeElement.textContent).toContain('Sign in to manage your boards.');
+    setSessionUser({id: 'alice', username: 'alice', displayName: 'Alice', email: null, role: 'USER'});
+    fixture.detectChanges();
+    expect(fixture.componentInstance.signedIn).toBe(true);
+    expect(service.getMyBoards).toHaveBeenCalledTimes(1);
+    expect(fixture.nativeElement.textContent).toContain('First');
+    expect(fixture.nativeElement.textContent).toContain('Create private board');
+    expect(fixture.nativeElement.textContent).not.toContain('Sign in to manage your boards.');
+    setSessionUser(null);
+    fixture.detectChanges();
+    expect(fixture.componentInstance.signedIn).toBe(false);
+    expect(fixture.componentInstance.boards).toEqual([]);
+  });
+  it('does not load the list twice when the profile arrives after the session', () => {
+    const {service, setProfile, setSessionUser} = setup('', null);
+    setSessionUser({id: 'alice', username: 'alice', displayName: 'Alice', email: null, role: 'USER'});
+    setProfile({userId: 'alice', username: 'alice', displayName: 'Alice', email: null});
+    expect(service.getMyBoards).toHaveBeenCalledTimes(1);
   });
 });
 describe('Board visibility and public main selection', () => {

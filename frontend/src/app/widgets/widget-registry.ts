@@ -18,3 +18,8 @@ export const WIDGET_COMPONENT_REGISTRY: Record<string, Type<unknown>> = {
 };
 
 export const DEFAULT_WIDGET_COMPONENT = UnknownWidgetComponent;
+
+/** Own entries only: a type named like a built-in object property ("constructor") is unknown. */
+export function widgetComponentFor(type: string): Type<unknown> {
+  return Object.hasOwn(WIDGET_COMPONENT_REGISTRY, type) ? WIDGET_COMPONENT_REGISTRY[type] : DEFAULT_WIDGET_COMPONENT;
+}

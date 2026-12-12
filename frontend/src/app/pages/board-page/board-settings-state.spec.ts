@@ -33,6 +33,21 @@ describe('Board settings ownership', () => {
     expect(settings.appearance()).toEqual(BERRY_APPEARANCE);
   });
 
+  it('compares the name and URL the way a save normalizes them', () => {
+    const settings = new BoardSettingsState();
+    settings.hydrate({ id: 'one', boardUrl: 'my-board', boardName: 'My Board', name: 'Alice', headline: '', version: 2 });
+    for (const [name, slug] of [[' My Board  ', 'my-board'], ['My Board', 'MY-BOARD'], ['My Board', ' my board ']]) {
+      settings.name.set(name); settings.slug.set(slug);
+      expect(settings.changed(), `${name}|${slug}`).toBe(false);
+    }
+    settings.tidyIdentity();
+    expect([settings.name(), settings.slug()]).toEqual(['My Board', 'my-board']);
+    settings.name.set('my board');
+    expect(settings.changed()).toBe(true);
+    settings.tidyIdentity();
+    expect(settings.name()).toBe('my board');
+  });
+
   it('reads legacy theme ids as their current ids without marking the board changed', () => {
     const settings = new BoardSettingsState();
     settings.hydrate({ id: 'one', boardUrl: 'one', boardName: 'One', name: 'Alice', headline: '', version: 2,

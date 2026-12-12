@@ -36,7 +36,7 @@
     <div class="board-shell">
       <app-board-profile
         [board]="state.board"
-        [isWidgetEditMode]="store.editing()"
+        [isWidgetEditMode]="store.editMode()"
         [(profileNameDraft)]="store.profileName"
         [(boardDraftHeadline)]="store.headline"
         [(boardDraftWebsite)]="store.website"
@@ -47,7 +47,7 @@
         [isIdentitySaving]="store.identitySaving()"
         [settingsFeedback]="store.settingsFeedback()"
         (edit)="store.requestEdit(state.board)" (save)="store.saveEdit()" (cancel)="store.discardEdit()">
-        @if (store.editing()) {
+        @if (store.editMode()) {
           <app-widget-library animate.leave="panel-slide-down" [disabled]="store.widgetsSaving() || store.identitySaving()" (selectWidget)="addWidgetFromLibrary($event)" />
         }
       </app-board-profile>
@@ -64,7 +64,7 @@
           <p class="error" role="alert">{{ error }}</p>
         }
 
-        @if (store.editing()) {
+        @if (store.editMode()) {
           @let selected = store.selectedDraft();
           @let previews = store.previews();
           <div class="board-grid square-grid" [class.is-editing-widget]="selected && !widgetEditorClosing()" [attr.inert]="selected ? '' : null">
@@ -94,44 +94,66 @@
             }
           </div>
 
-          @if (selected; as draft) {
-            <div class="widget-editor-backdrop board-glass" aria-hidden="true" [class.is-closing]="widgetEditorClosing()"
-              [style.--widget-flip-duration]="editorMotion.duration + 'ms'"
-              [style.left.px]="editorMotion.bounds.left - 64" [style.top.px]="editorMotion.bounds.top - 64"
-              [style.width.px]="editorMotion.bounds.width + 128" [style.height.px]="editorMotion.backdropHeight + 128"><span class="blur-layer"></span></div>
-            <div class="widget-editor-stage" [style.left.px]="editorMotion.bounds.left" [style.top.px]="editorMotion.bounds.top"
-              [style.width.px]="editorMotion.bounds.width" [style.height.px]="editorMotion.bounds.height">
-              <div class="widget-editor-flipper" [style.width.px]="editorMotion.size" [style.height.px]="editorMotion.size">
-                <div class="widget-editor-front" aria-hidden="true" inert>
-                  <div class="widget-editor-front-content" [style.width.px]="editorMotion.sourceSize.width" [style.height.px]="editorMotion.sourceSize.height"
-                    [style.transform]="'scale(' + editorMotion.size / editorMotion.sourceSize.width + ',' + editorMotion.size / editorMotion.sourceSize.height + ')'">
-                    <app-widget-host [widget]="previews[store.drafts().indexOf(draft)]" />
-                  </div>
-                </div>
-                <section appPanel class="widget-editor-back utility-panel" [style.--panel-padding]="editorMotion.panelInset" [style.border-radius]="editorMotion.radius" role="dialog" aria-label="Widget settings"
-                  (keydown.escape)="closeWidgetSettings(true); $event.stopPropagation()" (keydown.tab)="trapWidgetEditorFocus($event)">
-                  <h2 class="board-settings-heading">{{ draft.type === 'link' ? 'Social' : (draft.type | titlecase) }}</h2>
-                  <app-widget-editor [draft]="draft"
-                    [disabled]="store.widgetsSaving() || store.identitySaving()" [error]="store.draftError(draft)"
-                    (draftChange)="store.updateDraft(draft, $event)" />
-                  <button panelActions class="app-button widget-editor-done" type="button" (click)="closeWidgetSettings()">Done</button>
-                </section>
-              </div>
-            </div>
-          }
         } @else {
           @if (widgetState.status === 'ready' && widgetState.widgets.length === 0) {
             <p class="widgets-empty text-muted">No widgets configured yet.</p>
           }
           @if (widgetState.widgets.length > 0) {
-            <div class="board-grid square-grid">
+            <div class="board-grid square-grid" [class.is-editing-widget]="store.quickEdit() && !!store.selectedDraft() && !widgetEditorClosing()"
+              [attr.inert]="store.quickEdit() && store.selectedDraft() ? '' : null">
               @for (widget of widgetState.widgets; track widget.id ?? $index) {
-                <div [class]="'board-tile widget-tile ' + tileLayoutClass(widget.layout)">
+                <div [class]="'board-tile widget-tile ' + tileLayoutClass(widget.layout)"
+                  [class.widget-edit-source-hidden]="(store.quickEdit() && store.selectedDraft()?.id === widget.id) || quickDeletingId() === widget.id">
                   <app-widget-host [widget]="widget" [boardId]="state.board.id" />
+                  @if (store.editable() && widget.id != null) {
+                    <button type="button" class="app-button widget-quick-edit" aria-label="Edit this widget" title="Edit this widget"
+                      [disabled]="store.quickLoading() || store.editing()" (click)="quickEditWidget(state.board, widget, $event)">
+                      <app-icon name="more" />
+                    </button>
+                  }
                 </div>
               }
             </div>
           }
+        }
+      @if (store.selectedDraft(); as draft) {
+          <div class="widget-editor-backdrop board-glass" aria-hidden="true" [class.is-closing]="widgetEditorClosing()"
+            [style.--widget-flip-duration]="editorMotion.duration + 'ms'"
+            [style.left.px]="editorMotion.bounds.left - 64" [style.top.px]="editorMotion.bounds.top - 64"
+            [style.width.px]="editorMotion.bounds.width + 128" [style.height.px]="editorMotion.backdropHeight + 128"><span class="blur-layer"></span></div>
+          <div class="widget-editor-stage" [style.left.px]="editorMotion.bounds.left" [style.top.px]="editorMotion.bounds.top"
+            [style.width.px]="editorMotion.bounds.width" [style.height.px]="editorMotion.bounds.height">
+            <div class="widget-editor-flipper" [style.width.px]="editorMotion.size" [style.height.px]="editorMotion.size">
+              <div class="widget-editor-front" aria-hidden="true" inert>
+                <div class="widget-editor-front-content" [style.width.px]="editorMotion.sourceSize.width" [style.height.px]="editorMotion.sourceSize.height"
+                  [style.transform]="'scale(' + editorMotion.size / editorMotion.sourceSize.width + ',' + editorMotion.size / editorMotion.sourceSize.height + ')'">
+                  <app-widget-host [widget]="store.previews()[store.drafts().indexOf(draft)]" />
+                </div>
+              </div>
+              <section appPanel class="widget-editor-back utility-panel" [style.--panel-padding]="editorMotion.panelInset" [style.border-radius]="editorMotion.radius" role="dialog" aria-label="Widget settings"
+                (keydown.escape)="closeWidgetSettings(true); $event.stopPropagation()" (keydown.tab)="trapWidgetEditorFocus($event)">
+                <h2 class="board-settings-heading">{{ draft.type === 'link' ? 'Social' : (draft.type | titlecase) }}</h2>
+                <app-widget-editor [draft]="draft"
+                  [disabled]="store.widgetsSaving() || store.identitySaving()" [error]="store.draftError(draft)"
+                  (draftChange)="store.updateDraft(draft, $event)" />
+                @if (store.quickEdit()) {
+                  <div panelActions class="panel-actions widget-editor-actions">
+                    @if (quickDeleteArmed()) {
+                      <button class="app-button app-button--danger panel-action-main" type="button" (click)="confirmQuickDelete(draft)" [disabled]="store.widgetsSaving()">Delete widget</button>
+                      <button class="app-button panel-action-main" type="button" (click)="quickDeleteArmed.set(false)" [disabled]="store.widgetsSaving()">Keep</button>
+                    } @else {
+                      <button class="app-button panel-action-main" type="button" (click)="saveQuickEdit()" [disabled]="store.widgetsSaving()">{{ store.widgetsSaving() ? 'Saving...' : 'Save' }}</button>
+                      <button class="app-button panel-action-main" type="button" (click)="closeWidgetSettings(true)" [disabled]="store.widgetsSaving()">Cancel</button>
+                      <button class="app-button app-button--icon app-button--danger widget-editor-delete" type="button" aria-label="Delete this widget" title="Delete this widget"
+                        (click)="quickDeleteArmed.set(true)" [disabled]="store.widgetsSaving()"><app-icon name="trash" /></button>
+                    }
+                  </div>
+                } @else {
+                  <button panelActions class="app-button widget-editor-done" type="button" (click)="closeWidgetSettings()">Done</button>
+                }
+              </section>
+            </div>
+          </div>
         }
       </section>
     </div>

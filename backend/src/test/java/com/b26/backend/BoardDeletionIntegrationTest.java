@@ -23,7 +23,7 @@ class BoardDeletionIntegrationTest extends ApiIntegrationTestSupport {
         .andExpect(status().isBadRequest())
         .andExpect(jsonPath("$.errors[0].message", org.hamcrest.Matchers.containsString("only board")));
     var extra = objectMapper.readTree(mockMvc.perform(post(API_BOARD).header("Authorization", token)
-        .contentType(MediaType.APPLICATION_JSON).content("{}")).andExpect(status().isOk())
+        .contentType(MediaType.APPLICATION_JSON).content("{}")).andExpect(status().isCreated())
         .andReturn().getResponse().getContentAsString());
     mockMvc.perform(delete(API_BOARD + "/" + slug).header("Authorization", token))
         .andExpect(status().isBadRequest())

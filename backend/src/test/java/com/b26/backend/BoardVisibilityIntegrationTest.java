@@ -40,7 +40,7 @@ class BoardVisibilityIntegrationTest extends ApiIntegrationTestSupport {
     var other = appUserRepository.findById(outsiderId).orElseThrow();
     other.setRole("USER"); appUserRepository.saveAndFlush(other);
     var board = objectMapper.readTree(mockMvc.perform(post(API_BOARD).header("Authorization", owner))
-        .andExpect(status().isOk()).andExpect(jsonPath("$.visibility").value("private"))
+        .andExpect(status().isCreated()).andExpect(jsonPath("$.visibility").value("private"))
         .andReturn().getResponse().getContentAsString());
     String slug = board.get("boardUrl").asText(), id = board.get("id").asText();
     String url = API_BOARD + "/" + slug;

@@ -58,6 +58,8 @@
   text-align: left; font-size: 13px; font-weight: 400; text-shadow: none;
 }
 .app-text-field-label { flex: 0 1 auto; max-width: 45%; color: var(--theme-muted); line-height: 1.4; }
+/* The label takes the field's own size (13px) wherever the field sits, including forms that size their other text. */
+.app-text-field > .app-text-field-label { font-size: inherit; }
 .page[data-theme] .app-text-field > :is(input, textarea), dialog .app-text-field > :is(input, textarea) {
   flex: 1; width: 0; min-width: 0; min-height: 0; margin: 0; color: inherit; font: inherit;
   /* The wrapper is the textbox surface; theme/native field rules must not draw a second box. */

@@ -31,7 +31,7 @@ Some controller parameters are named `boardId` even when they accept a **slug**.
 | GET / PUT | `/api/users/me/preferences/home` | Session; read/save own Home appearance: theme family, color mode, hex background, pattern/intensity, Corner (`radiusStep`, 1–5) and Gap (`spacingStep`, 1–3) |
 | GET | `/api/users/{username}/main-board` | Public; resolve a user's main board. Carries no internal user id |
 
-Signup accepts `email`, `password`, and optional `displayName` / `username`. The password must be 8–72 characters. Signin uses `email` and `password`; local bypass behavior is explained in [Dev login and accounts](Dev-Login-and-Accounts).
+Signup accepts `email`, `password`, and optional `displayName` / `username`. The password must be at least 8 characters and at most 72 bytes; accented, non-Latin, and emoji characters count for more than one byte. Signin uses `email` and `password`; local bypass behavior is explained in [Dev login and accounts](Dev-Login-and-Accounts).
 
 Failed password checks are throttled per backend instance for 15 minutes: 5 for one email from one address, 20 from one address, and 50 for one email from all addresses, so guesses from elsewhere do not lock the owner out. Signup allows 10 attempts per address per hour, counting failed ones. Both answer **429**. A wrong `currentPassword` on the account routes is a **400**, not a 401, and counts toward the same throttle. A new password must be at least 8 characters and at most 72 bytes. The last administrator account cannot be deleted. With local password bypass these routes skip the password check, as sign-in does.
 
@@ -42,7 +42,7 @@ Failed password checks are throttled per backend instance for 15 minutes: 5 for 
 | Method | Path | Access / purpose |
 |---|---|---|
 | GET | `/api/board?page=0&size=20` | Public; paginated public boards only |
-| POST | `/api/board` | Session; create a board owned by the current user |
+| POST | `/api/board` | Session; create a board owned by the current user. Answers **201** |
 | GET | `/api/board/mine` | Session; list own boards |
 | GET | `/api/board/{slug}` | Public board, or owner/admin for private board |
 | GET | `/api/board/by-owner/{username}/{slug}` | Same visibility policy; username must own the board, otherwise 404 |
@@ -71,7 +71,7 @@ Use `GET /api/board/{slug}/editor` to load `{ "board": ..., "widgets": [...] }`.
 }
 ```
 
-This example deliberately represents an **empty board**. `widgets` is the complete desired collection: omitted existing widgets are deleted. Preserve IDs for existing widgets and omit IDs for new ones. Widget fields include `type`, `title`, `layout`, `config`, `enabled`, and `order`.
+`name` is required; `headline` (the bio) may be an empty string. This example deliberately represents an **empty board**. `widgets` is the complete desired collection: omitted existing widgets are deleted. Preserve IDs for existing widgets and omit IDs for new ones. Widget fields include `type`, `title`, `layout`, `config`, `enabled`, and `order`.
 
 Use the version you actually loaded, not the example value. The response contains the saved board and widgets, including the new version. A stale version returns **409 Conflict**; reload and reconcile changes before retrying. Do not blindly retry with an updated version, which could overwrite someone else's edits. Validation failures roll back the entire save.
 
@@ -109,7 +109,9 @@ Client IPs come from `X-Forwarded-For` (`server.forward-headers-strategy=framewo
 
 ## Errors and source of truth
 
-Common responses: **400** invalid input, **401** missing/invalid session, **403** insufficient permission, **404** missing resource (including a write to a private board by someone who cannot manage it), **409** conflict, **410** retired endpoint, and **429** for the click, sign-in, and sign-up limits.
+Common responses: **400** invalid input, **401** missing/invalid session, **403** insufficient permission, **404** missing resource (including a write to a private board by someone who cannot manage it), **409** conflict (a stale board version, or an email or username already in use, at signup and in profile settings alike), **410** retired endpoint, and **429** for the click, sign-in, and sign-up limits.
+
+Errors raised outside the controllers use the same shapes: an unknown route, a wrong method, or a failed upstream fetch answers `{"message": ...}` with its status; a path or query value of the wrong type answers the validation shape with 400; anything unexpected is logged and answered as a plain 500 without internal detail.
 
 For exact request/response fields, use the DTOs beside the controllers:
 

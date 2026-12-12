@@ -34,6 +34,7 @@ Feed widgets cannot be rearranged by the viewer. Hiding an item is agreed future
 - Changing a slug updates both URL forms. Old slugs are not kept as aliases.
 - Main-board preferences use stable IDs and survive a slug change.
 - Reserved usernames: `b`, `u`, `api`, `actuator`, `insights`, `settings`, `signin`, `signup`, `assets`.
+- Reserved board URLs: `mine` and `by-owner`, which would collide with fixed API routes. A board that already has one keeps it until renamed.
 
 ## Everyday board editing
 
@@ -62,5 +63,7 @@ Delete with the red trash button in Board Settings, then confirm. Owner/admin ac
 Appearance is saved automatically. See [Appearance and panels](Board-Appearance-and-Panels) for themes, patterns, profile editing, and panel behavior.
 
 ### Sidebar widget picker — local changes
+
+On your own board, hovering a widget shows a small "more" button at its bottom-right corner. It flips that one widget to its settings, with **Save**, **Cancel** and a delete button (delete asks once more, then saves at once), without entering Edit mode. While it is open, Edit and Board Settings wait. Touch screens use Edit mode.
 
 Entering Edit aligns the profile rail with the widget grid’s top edge, hides the username/statistics, and uses shared Name/Link textboxes with a larger Bio box. The widget library slides in below Save/Cancel; it floats at the same width as other panels independently of the profile column, preserving normal profile/grid widths, and its height fills the space to the toolbar with the shared panel gap. Only the library content scrolls; the profile stays outside the scroll area. Link, Embed, and Map each have a label and square preview rendered through the existing widget host, using the board’s measured column size, with a themed green add badge on hover/focus. Clicking anywhere on a preview appends a square draft widget and animates its jump into the board; configure it on the board, then profile Save persists the complete edit. Remove badges sit above the tiles. Search, Account, About, Board Settings, and the widget library share a slide-up entrance and slide-down exit. The picker retains its closing position while Save/Cancel moves the profile smoothly back to its view-mode placement. Reduced motion skips both animations. Cancel discards the draft. The old grid Add Widget tile is replaced by this picker. On narrow screens the panel remains beneath the profile above the grid; reduced motion disables the slide animation.

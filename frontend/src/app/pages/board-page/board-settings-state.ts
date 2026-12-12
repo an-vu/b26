@@ -2,6 +2,7 @@ import { computed, signal } from '@angular/core';
 import type { Board, BoardAppearance } from '../../models/board';
 import { BERRY_APPEARANCE, foregroundColor } from '../../themes/appearance-values';
 import { BOARD_THEMES, normalizeThemeId } from '../../themes/board-theme';
+import { normalizeBoardUrl } from './board-page.routing';
 
 type SavedSettings = { name: string; slug: string; appearance: BoardAppearance };
 
@@ -60,12 +61,23 @@ export class BoardSettingsState {
       draft.patternIntensity !== (saved.patternIntensity ?? 'light')
     );
   });
-  readonly changed = computed(
+  /**
+   * Whether the name or URL would be saved as something different. Compared the way a save
+   * normalizes them, so padding spaces or URL letter case alone never count as unsaved work.
+   */
+  readonly identityChanged = computed(
     () =>
-      this.appearanceChanged() ||
-      this.name() !== this.saved().name ||
-      this.slug() !== this.saved().slug,
+      this.name().trim() !== this.saved().name ||
+      (normalizeBoardUrl(this.slug()) || this.slug()) !== this.saved().slug,
   );
+  readonly changed = computed(() => this.appearanceChanged() || this.identityChanged());
+
+  /** Show the saved name and URL again when the drafts only differ by padding or URL letter case. */
+  tidyIdentity() {
+    if (this.identityChanged()) return;
+    this.name.set(this.saved().name);
+    this.slug.set(this.saved().slug);
+  }
 
   applyAppearance(appearance: BoardAppearance) {
     this.draft.set(normalizeAppearance(appearance));

@@ -20,7 +20,8 @@ import { PanelComponent } from '../../components/panel/panel';
 import { SiteNavigationComponent } from '../../components/site-navigation/site-navigation';
 import type { PanelDismissReason } from '../../directives/panel-behavior';
 import { WidgetBounceDirective } from '../../directives/widget-bounce';
-import type { BoardAppearance } from '../../models/board';
+import type { Board, BoardAppearance } from '../../models/board';
+import type { Widget } from '../../models/widget';
 import { SiteThemeService } from '../../services/site-theme.service';
 import { widgetCornerInset, widgetCornerRadius } from '../../utils/widget-corner.util';
 import { getTileLayoutClass } from '../../utils/widget-layout.util';
@@ -66,6 +67,10 @@ export class BoardPageComponent {
 
   readonly editorMotion = new WidgetEditorMotion(this.host, () => this.settings.appearance().radiusStep);
   readonly widgetEditorClosing = signal(false);
+  /** One-widget edit: Delete was pressed once and waits for the confirming press. */
+  readonly quickDeleteArmed = signal(false);
+  /** The widget being deleted stays hidden until the saved board no longer lists it. */
+  readonly quickDeletingId = signal<number | null>(null);
   private widgetEditorOpener?: HTMLElement;
   private widgetEditorSnapshot?: { draft: EditorDraft; index: number };
 
@@ -211,13 +216,38 @@ export class BoardPageComponent {
     }
   }
 
-  openWidgetSettings(draft: EditorDraft, event?: Event) {
+  /**
+   * Edit one widget from the board view, without entering Edit mode: the same flip to its
+   * settings, with its own Save and Cancel.
+   */
+  quickEditWidget(board: Board, widget: Widget, event: Event) {
+    if (typeof widget.id !== 'number') return;
+    const tile = event.currentTarget instanceof HTMLElement
+      ? event.currentTarget.closest<HTMLElement>('.board-tile') ?? undefined : undefined;
+    this.store.requestQuickEdit(board, widget.id, (draft) => this.openWidgetSettings(draft, undefined, tile));
+  }
+
+  /** Deleting from a one-widget edit saves at once, so it takes a second, confirming press. */
+  confirmQuickDelete(draft: EditorDraft) {
+    this.quickDeleteArmed.set(false);
+    this.quickDeletingId.set(typeof draft.id === 'number' ? draft.id : null);
+    this.store.quickDelete(draft, () => this.quickDeletingId.set(null));
+  }
+
+  /** A field problem keeps the settings open; a successful save flips back before the board refreshes. */
+  saveQuickEdit() {
+    this.store.saveEdit((finish) => this.closeWidgetSettings(false, finish));
+  }
+
+  openWidgetSettings(draft: EditorDraft, event?: Event, opener?: HTMLElement) {
     const index = this.store.drafts().indexOf(draft);
     if (!this.store.selectDraft(draft)) return;
+    this.quickDeleteArmed.set(false);
+    this.quickDeletingId.set(null);
     this.widgetEditorSnapshot = { draft, index };
     this.positionWidgetEditor();
     this.widgetEditorOpener =
-      event?.currentTarget instanceof HTMLElement ? event.currentTarget : undefined;
+      opener ?? (event?.currentTarget instanceof HTMLElement ? event.currentTarget : undefined);
     this.editorMotion.setOrigin(this.widgetEditorOpener?.getBoundingClientRect());
     afterNextRender(
       () => {
@@ -230,8 +260,13 @@ export class BoardPageComponent {
     );
   }
 
-  closeWidgetSettings(cancel = false) {
+  /** @param after runs once the flip back has finished, for a save that ends the edit itself. */
+  closeWidgetSettings(cancel = false, after?: () => void) {
     if (this.widgetEditorClosing()) return;
+    if (!this.store.selectedDraft()) {
+      after?.();
+      return;
+    }
     const snapshot = this.widgetEditorSnapshot;
     if (cancel && this.store.selectedDraft() && snapshot) {
       this.store.restoreDraft(snapshot.draft, snapshot.index);
@@ -240,6 +275,10 @@ export class BoardPageComponent {
       if (this.destroyRef.destroyed) return;
       this.store.selectedKey.set(null);
       this.widgetEditorClosing.set(false);
+      this.quickDeleteArmed.set(false);
+      if (after) after();
+      // A one-widget edit has nothing else open: closing its settings without saving ends it.
+      else if (this.store.quickEdit()) this.store.cancelEdit();
       afterNextRender(() => this.widgetEditorOpener?.focus(), { injector: this.injector });
     };
     // Render now: layout or order may have changed while the back was open.

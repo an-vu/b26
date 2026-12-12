@@ -1,7 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 import { ActivatedRoute, convertToParamMap, provideRouter, Router } from '@angular/router';
 import { provideHttpClient } from '@angular/common/http';
-import { of, throwError } from 'rxjs';
+import { BehaviorSubject, of, throwError } from 'rxjs';
 import { vi } from 'vitest';
 import { SigninFormComponent } from './signin-form';
 import { AuthService } from '../../services/auth.service';
@@ -69,3 +69,51 @@ describe('Sign-in onboarding', () => {
     expect(fixture.nativeElement.textContent).toContain('Sign In');
   });
 });
+
+describe('Sign-in form', () => {
+  function setup(queryParams: BehaviorSubject<ReturnType<typeof convertToParamMap>>) {
+    const signin = vi.fn(() => of({ user: { username: '' } }));
+    TestBed.configureTestingModule({ providers: [
+      { provide: Router, useValue: { navigateByUrl: vi.fn() } },
+      { provide: ActivatedRoute, useValue: { snapshot: { queryParamMap: queryParams.value }, queryParamMap: queryParams } },
+      { provide: AuthService, useValue: { signin, signup: vi.fn() } },
+      { provide: BoardService, useValue: {} },
+    ] });
+    const fixture = TestBed.createComponent(SigninFormComponent);
+    fixture.detectChanges();
+    return { fixture, component: fixture.componentInstance, signin };
+  }
+
+  it('stops in the form when the email or the password is empty, and accepts any non-empty password', () => {
+    const { component, signin } = setup(new BehaviorSubject(convertToParamMap({})));
+    component.onSigninSubmit();
+    expect(component.errorMessage).toBe('Email is required.');
+    component.email = 'alice@example.com';
+    component.onSigninSubmit();
+    expect(component.errorMessage).toBe('Password is required.');
+    expect(signin).not.toHaveBeenCalled();
+    component.password = 'x';
+    component.onSigninSubmit();
+    expect(signin).toHaveBeenCalledExactlyOnceWith({ email: 'alice@example.com', password: 'x' });
+    expect(component.errorMessage).toBe('');
+  });
+
+  it('follows ?mode=signup when the address changes while the form is open', () => {
+    const queryParams = new BehaviorSubject(convertToParamMap({}));
+    const { fixture, component } = setup(queryParams);
+    expect(component.showSignup).toBe(false);
+    queryParams.next(convertToParamMap({ mode: 'signup' }));
+    fixture.detectChanges();
+    expect(component.showSignup).toBe(true);
+    expect(fixture.nativeElement.querySelector('app-signup-form')).not.toBeNull();
+    // The buttons inside the form still switch without touching the address.
+    component.showSignup = false;
+    queryParams.next(convertToParamMap({}));
+    expect(component.showSignup).toBe(false);
+    queryParams.next(convertToParamMap({ mode: 'signup' }));
+    expect(component.showSignup).toBe(true);
+    queryParams.next(convertToParamMap({}));
+    expect(component.showSignup).toBe(false);
+  });
+});
+

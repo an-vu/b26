@@ -71,6 +71,7 @@ public class BoardController {
 
   @PostMapping
   @ApiAccess(AUTHENTICATED)
+  @ResponseStatus(HttpStatus.CREATED)
   public BoardDto createBoard(@CurrentUser AppUserEntity user) {
     return boardService.createBoardForOwner(user);
   }

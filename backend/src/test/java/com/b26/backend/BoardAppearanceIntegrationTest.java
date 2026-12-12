@@ -10,7 +10,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 class BoardAppearanceIntegrationTest extends ApiIntegrationTestSupport {
   private ObjectNode create(String token) throws Exception {
     var created = objectMapper.readTree(mockMvc.perform(post(API_BOARD)
-        .header(AUTHORIZATION_HEADER, token)).andExpect(status().isOk())
+        .header(AUTHORIZATION_HEADER, token)).andExpect(status().isCreated())
         .andReturn().getResponse().getContentAsString());
     return (ObjectNode) objectMapper.readTree(mockMvc.perform(get(API_BOARD + "/" + created.get("boardUrl").asText()).header(AUTHORIZATION_HEADER, token))
         .andExpect(status().isOk()).andReturn().getResponse().getContentAsString());

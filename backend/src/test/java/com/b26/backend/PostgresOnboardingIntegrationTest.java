@@ -62,7 +62,7 @@ class PostgresOnboardingIntegrationTest {
     String userId = prefs.get("userId").asText();
     String firstSlug = boards.findByOwnerUserIdOrderByUpdatedAtDescBoardNameAsc(userId).get(0).getBoardUrl();
     var extra = mockMvc.perform(post("/api/board").header("Authorization", token)
-        .contentType(MediaType.APPLICATION_JSON).content("{}")).andExpect(status().isOk()).andReturn();
+        .contentType(MediaType.APPLICATION_JSON).content("{}")).andExpect(status().isCreated()).andReturn();
     String secondSlug = objectMapper.readTree(extra.getResponse().getContentAsString()).get("boardUrl").asText();
     // Exercise the last-board invariant independently of the main-board check.
     var preference = preferences.findById(userId).orElseThrow();

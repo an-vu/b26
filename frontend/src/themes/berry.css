@@ -37,30 +37,42 @@
   --theme-muted: var(--palette-light-gray);
   --theme-error: var(--palette-red);
 }
-/* Quiet pearlescent folds give translucent surfaces something to catch.
-   Separate from the pattern layer: selected colours still tint the canvas. */
-.page[data-theme='berry']::before {
-  content: '';
-  position: fixed;
-  inset: 0;
-  z-index: 0;
-  pointer-events: none;
-  background:
-    radial-gradient(ellipse 90% 95% at 110% 110%, transparent 48%, #ffffff65 49%, #c5c1e638 51%, transparent 59%),
-    radial-gradient(ellipse 105% 100% at -15% -30%, transparent 55%, #ffffff80 56%, #adcbdc40 58%, transparent 67%),
-    radial-gradient(ellipse at 82% 84%, #b8d9e873, transparent 58%),
-    radial-gradient(ellipse at 12% 70%, #e4c4d666, transparent 52%),
-    radial-gradient(ellipse at 64% 12%, #c7c4ea66, transparent 58%),
-    radial-gradient(ellipse at 30% 18%, #f7dec85c, transparent 50%);
+/* Pearl wallpaper: four soft color fields that drift slowly, so translucent surfaces have
+   something to catch. Layout, strength and motion were tuned in Berry Aura Lab (look "Pearl",
+   December 2026): strength 58, softness 55, grain 8, drift 40, pace 90, color shift 55.
+   Colors are set by BerryAuraComponent (themes/berry-aura.ts) for the board color and mode.
+   Separate from the pattern layer, which sits above it. */
+.berry-aura {
+  position: fixed; inset: 0; z-index: 0; overflow: hidden; pointer-events: none;
+  animation: berry-aura-hue 16s ease-in-out infinite alternate;
 }
-.page[data-theme='berry'][data-color-mode='dark']::before {
-  background:
-    radial-gradient(ellipse 90% 95% at 110% 110%, transparent 48%, #acc4e51c 49%, #66639526 51%, transparent 59%),
-    radial-gradient(ellipse 105% 100% at -15% -30%, transparent 55%, #a6cde724 56%, #557da62e 58%, transparent 67%),
-    radial-gradient(ellipse at 82% 84%, #365d7566, transparent 58%),
-    radial-gradient(ellipse at 12% 70%, #7549604d, transparent 52%),
-    radial-gradient(ellipse at 64% 12%, #58517c66, transparent 58%);
+.berry-aura span {
+  position: absolute; border-radius: 50%;
+  background: radial-gradient(ellipse closest-side,
+    color-mix(in srgb, var(--aura) var(--strong), transparent) 0%,
+    color-mix(in srgb, var(--aura) var(--soft), transparent) 36%, transparent 100%);
+  animation: berry-aura-drift var(--loop) ease-in-out var(--start) infinite;
 }
+.berry-aura span:nth-child(1) { --aura: var(--aura-1); width: 128.18%; height: 128.18%; left: 17.91%; top: 19.91%; --strong: 54.8%; --soft: 30.1%;
+  --ax: 8vw; --ay: -4.8vh; --bx: -4vw; --by: -8vh; --grow: 1.096; --shrink: .936; --loop: 19.3s; --start: -3.4s; }
+.berry-aura span:nth-child(2) { --aura: var(--aura-2); width: 110.5%; height: 110.5%; left: -25.25%; top: -37.25%; --strong: 48.7%; --soft: 26.8%;
+  --ax: 7.2vw; --ay: 5.6vh; --bx: -4.8vw; --by: 8vh; --grow: .92; --shrink: 1.08; --loop: 24.4s; --start: -8.8s; }
+.berry-aura span:nth-child(3) { --aura: var(--aura-3); width: 128.18%; height: 128.18%; left: -.09%; top: -52.09%; --strong: 51.8%; --soft: 28.5%;
+  --ax: -8vw; --ay: 4.8vh; --bx: 4vw; --by: 7.2vh; --grow: 1.08; --shrink: .952; --loop: 21.8s; --start: -13.9s; }
+.berry-aura span:nth-child(4) { --aura: var(--aura-4); width: 114.92%; height: 114.92%; left: -45.46%; top: 12.54%; --strong: 60.9%; --soft: 33.5%;
+  --ax: -6.4vw; --ay: -7.2vh; --bx: 5.6vw; --by: -4vh; --grow: .944; --shrink: 1.096; --loop: 26.9s; --start: -6.3s; }
+/* Fine grain keeps the soft gradients from banding. */
+.berry-aura::after {
+  content: ''; position: absolute; inset: 0; opacity: .04;
+  background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='180' height='180'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 .5  0 0 0 0 .5  0 0 0 0 .5  0 0 0 .9 0'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>");
+}
+@keyframes berry-aura-drift {
+  0%, 100% { transform: translate3d(0, 0, 0) scale(1); }
+  33% { transform: translate3d(var(--ax), var(--ay), 0) scale(var(--grow)); }
+  66% { transform: translate3d(var(--bx), var(--by), 0) scale(var(--shrink)); }
+}
+@keyframes berry-aura-hue { from { filter: hue-rotate(-22deg); } to { filter: hue-rotate(22deg); } }
+@media (prefers-reduced-motion: reduce) { .berry-aura, .berry-aura span { animation: none; } }
 /* Berry: one material vocabulary for every surface, with inverse controls. */
 [data-theme='berry'] {
   font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Segoe UI', sans-serif;

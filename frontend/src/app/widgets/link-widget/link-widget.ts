@@ -32,6 +32,8 @@ export class LinkWidgetComponent implements OnChanges, OnDestroy {
   private profileUrl?: string;
   private parsedProfile: ReturnType<typeof detectSocialProfile> = null;
   instagram?: InstagramData;
+  /** True when checking ended while Instagram was still loading: nothing more will arrive by itself. */
+  private instagramGaveUp = false;
   private images = new Subscription();
   private imageUrls: string[] = [];
   private clearImages() {
@@ -49,7 +51,7 @@ export class LinkWidgetComponent implements OnChanges, OnDestroy {
     // Title/order edits and repeated renders must not restart polling or discard loaded photos.
     if (key === this.requestKey) return;
     this.requestKey = key;
-    this.request?.unsubscribe(); this.clearImages(); this.instagram = undefined;
+    this.request?.unsubscribe(); this.clearImages(); this.instagram = undefined; this.instagramGaveUp = false;
     if (!endpoint) return;
     this.request = this.activity.visible$.pipe(
       switchMap(visible => visible ? timer(0, 3000).pipe(
@@ -57,7 +59,10 @@ export class LinkWidgetComponent implements OnChanges, OnDestroy {
           .pipe(catchError(() => of<InstagramData>({ status: 'unavailable', followersCount: null, posts: [] }))))
       ) : EMPTY),
       takeWhile(data => data.status === 'loading', true), take(31),
-    ).subscribe(data => {
+    ).subscribe({ complete: () => {
+      // The last allowed check still said "loading": say so instead of waiting silently.
+      if (this.instagram?.status === 'loading') { this.instagramGaveUp = true; this.cdr.markForCheck(); }
+    }, next: data => {
       this.clearImages();
       this.instagram = { ...data, posts: data.posts.map(post => ({ ...post, imageUrl: '' })) };
       data.posts.slice(0, count).forEach((_, index) => {
@@ -69,10 +74,25 @@ export class LinkWidgetComponent implements OnChanges, OnDestroy {
         }, error: () => {} }));
       });
       this.cdr.markForCheck();
-    });
+    } });
   }
   ngOnDestroy() { this.request?.unsubscribe(); this.clearImages(); }
   hideFailedImage(event: Event) { (event.target as HTMLImageElement).style.visibility = 'hidden'; }
+  /** The same image element is reused when a spot gets a new photo, so a later success shows it again. */
+  showLoadedImage(event: Event) { (event.target as HTMLImageElement).style.visibility = ''; }
+
+  /** A short reason shown beside Follow when Instagram has no follower count or photos to show. */
+  get instagramNote(): string {
+    if (!this.instagram) return '';
+    if (this.instagramGaveUp) return 'Still loading. Reload to check again.';
+    switch (this.instagram.status) {
+      case 'loading': return 'Loading…';
+      case 'private': return 'Private account';
+      case 'unavailable': return 'Unavailable right now';
+      case 'not_configured': return 'Not set up';
+      default: return '';
+    }
+  }
 
 
   get compactInstagramPost() {

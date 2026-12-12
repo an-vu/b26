@@ -1,6 +1,7 @@
 import { ChangeDetectorRef, Component, DestroyRef, computed, effect, inject, untracked } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
-import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
+import { AuthService } from '../../services/auth.service';
 import { AccountLoadingService } from '../../services/account-loading.service';
 import { forkJoin, switchMap, of, Observable, Subject, Subscription, takeUntil } from 'rxjs';
 import { BoardService } from '../../services/board.service';
@@ -38,8 +39,16 @@ export class BoardLibraryComponent {
   boards: Board[] = []; mainId = ''; busy = false; loading = true; error = ''; signedIn = false;
   private refreshRequest?: Subscription;
   private readonly accountChanged$ = new Subject<void>();
-  /** Owner-qualified links depend on the username too, so a rename reloads the list. */
-  private readonly account = computed(() => { const profile = this.userStore.profile(); return profile ? `${profile.userId}:${profile.username}` : null; });
+  private readonly sessionUser = toSignal(inject(AuthService).user$, { initialValue: null });
+  /**
+   * Owner-qualified links depend on the username too, so a rename reloads the list. The session
+   * decides who is signed in: a profile that failed to load must not look like being signed out.
+   */
+  private readonly account = computed(() => {
+    const profile = this.userStore.profile(), user = this.sessionUser();
+    const id = profile?.userId ?? user?.id;
+    return id ? `${id}:${profile?.username ?? user?.username ?? ''}` : null;
+  });
   constructor() {
     effect(() => { const id = this.account(); untracked(() => this.accountChanged(id)); });
   }

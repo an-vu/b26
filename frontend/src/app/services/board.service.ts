@@ -17,24 +17,27 @@ import type {
 import type { Widget } from '../models/widget';
 import type { HomeAppearance } from '../models/home-appearance';
 
+/** A board URL or username placed in a request path: characters such as / ? # must not change the route. */
+const segment = encodeURIComponent;
+
 @Injectable({ providedIn: 'root' })
 export class BoardService {
   private readonly http = inject(HttpClient);
 
   getEditor(boardUrl: string): Observable<BoardEdit> {
-    return this.http.get<BoardEdit>(`/api/board/${boardUrl}/editor`);
+    return this.http.get<BoardEdit>(`/api/board/${segment(boardUrl)}/editor`);
   }
 
   saveEditor(boardUrl: string, payload: SaveBoardEditRequest): Observable<BoardEdit> {
-    return this.http.put<BoardEdit>(`/api/board/${boardUrl}/editor`, payload);
+    return this.http.put<BoardEdit>(`/api/board/${segment(boardUrl)}/editor`, payload);
   }
 
   getBoardForUsername(username: string, slug: string): Observable<Board> {
-    return this.http.get<Board>(`/api/board/by-owner/${encodeURIComponent(username)}/${encodeURIComponent(slug)}`);
+    return this.http.get<Board>(`/api/board/by-owner/${segment(username)}/${segment(slug)}`);
   }
 
   getBoard(boardId: string): Observable<Board> {
-    return this.http.get<Board>(`/api/board/${boardId}`);
+    return this.http.get<Board>(`/api/board/${segment(boardId)}`);
   }
 
   getBoards(page = 0, size = 20): Observable<BoardPage> {
@@ -50,26 +53,26 @@ export class BoardService {
   }
 
   deleteBoard(boardId: string): Observable<void> {
-    return this.http.delete<void>(`/api/board/${boardId}`);
+    return this.http.delete<void>(`/api/board/${segment(boardId)}`);
   }
 
   updateBoardIdentity(boardId: string, payload: UpdateBoardIdentityRequest): Observable<Board> {
     return this.http.patch<Board>(
-      `/api/board/${boardId}/identity`,
+      `/api/board/${segment(boardId)}/identity`,
       payload
     );
   }
 
   updateBoardVisibility(slug: string, visibility: 'public' | 'private', version: number): Observable<Board> {
-    return this.http.patch<Board>(`/api/board/${slug}/visibility`, { visibility, version });
+    return this.http.patch<Board>(`/api/board/${segment(slug)}/visibility`, { visibility, version });
   }
 
   getBoardPermissions(boardId: string): Observable<BoardPermissions> {
-    return this.http.get<BoardPermissions>(`/api/board/${boardId}/permissions`);
+    return this.http.get<BoardPermissions>(`/api/board/${segment(boardId)}/permissions`);
   }
 
   getWidgets(boardId: string): Observable<Widget[]> {
-    return this.http.get<Widget[]>(`/api/board/${boardId}/widgets`);
+    return this.http.get<Widget[]>(`/api/board/${segment(boardId)}/widgets`);
   }
 
   getMyPreferences(): Observable<UserPreferences> {
@@ -92,7 +95,7 @@ export class BoardService {
   }
 
   getUserMainBoard(username: string): Observable<UserMainBoard> {
-    return this.http.get<UserMainBoard>(`/api/users/${username}/main-board`);
+    return this.http.get<UserMainBoard>(`/api/users/${segment(username)}/main-board`);
   }
 
   getMyProfile(): Observable<UserProfile> {

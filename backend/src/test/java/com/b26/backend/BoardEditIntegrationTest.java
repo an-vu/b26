@@ -11,7 +11,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 class BoardEditIntegrationTest extends ApiIntegrationTestSupport {
   private String createBoard(String token) throws Exception {
     var result = mockMvc.perform(post(API_BOARD).header(AUTHORIZATION_HEADER, token))
-        .andExpect(status().isOk()).andReturn();
+        .andExpect(status().isCreated()).andReturn();
     return objectMapper.readTree(result.getResponse().getContentAsString()).get("boardUrl").asText();
   }
 
@@ -96,6 +96,23 @@ class BoardEditIntegrationTest extends ApiIntegrationTestSupport {
     mockMvc.perform(put(API_BOARD + "/" + slug + "/editor")
         .header(AUTHORIZATION_HEADER, token).contentType(MediaType.APPLICATION_JSON).content(request.toString()))
         .andExpect(status().isConflict());
+  }
+
+  @Test
+  void theBioMayBeEmptyButTheNameMayNot() throws Exception {
+    String token = authAnvu();
+    String slug = createBoard(token);
+    var request = payload(snapshot(slug));
+    request.put("headline", "");
+    mockMvc.perform(put(API_BOARD + "/" + slug + "/editor").header(AUTHORIZATION_HEADER, token)
+        .contentType(MediaType.APPLICATION_JSON).content(request.toString()))
+        .andExpect(status().isOk()).andExpect(jsonPath("$.board.headline").value(""));
+    var blankName = payload(snapshot(slug));
+    blankName.put("name", "  ");
+    mockMvc.perform(put(API_BOARD + "/" + slug + "/editor").header(AUTHORIZATION_HEADER, token)
+        .contentType(MediaType.APPLICATION_JSON).content(blankName.toString()))
+        .andExpect(status().isBadRequest())
+        .andExpect(jsonPath("$.errors[0].message").value("Name is required"));
   }
 
   @Test

@@ -84,3 +84,22 @@
 @media (prefers-reduced-motion: reduce) { :host .page[data-theme] button.app-button.widget-delete-button { transition: none; } }
 
 .widget-editor-back > .board-settings-heading { flex-shrink: 0; border-radius: 0; }
+
+/* Board view, owner only: a small "more" button appears on a hovered widget and opens that
+   widget's settings in place, with the same flip as Edit mode. */
+.widget-tile { position: relative; }
+:host .page[data-theme] button.app-button.widget-quick-edit {
+  position: absolute; bottom: 8px; right: 8px; z-index: 4;
+  width: 26px; height: 26px; min-height: 26px; padding: 0; border-radius: 50%;
+  --icon-size: 16px;
+  opacity: 0; transform: scale(.9);
+  transition: opacity 180ms ease, transform 180ms ease;
+}
+:host .page[data-theme] .widget-tile:hover > button.app-button.widget-quick-edit,
+:host .page[data-theme] button.app-button.widget-quick-edit:focus-visible { opacity: 1; transform: none; }
+:host .page[data-theme] button.app-button.widget-quick-edit:disabled { opacity: 0; }
+.widget-editor-actions { width: 100%; }
+.widget-editor-delete { --icon-size: 16px; }
+/* No hover on touch screens: Edit mode is the way in there. */
+@media (hover: none) { :host .page[data-theme] button.app-button.widget-quick-edit { display: none; } }
+@media (prefers-reduced-motion: reduce) { :host .page[data-theme] button.app-button.widget-quick-edit { transition: none; transform: none; } }

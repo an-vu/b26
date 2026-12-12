@@ -69,12 +69,33 @@ describe('Board editor saving', () => {
     expect(service.saveEditor).toHaveBeenCalledWith('my-board', expect.objectContaining({ widgets: [] }));
   });
 
-  it('rejects blank metadata instead of silently skipping it', () => {
+  it('saves with an empty Bio: only the Name is required', () => {
+    const { store, service } = setup();
+    store.headline.set('   ');
+    store.saveEdit();
+    expect(service.saveEditor).toHaveBeenCalledExactlyOnceWith('my-board', expect.objectContaining({ headline: '', name: 'Old title' }));
+    expect(store.widgetError()).toBe('');
+  });
+
+  it('never blocks on the board title, which has no field: a missing one takes the Name', () => {
     const { store, service } = setup();
     store.boardName.set(' ');
+    store.profileName.set('Alice');
     store.saveEdit();
+    expect(service.saveEditor).toHaveBeenCalledExactlyOnceWith('my-board', expect.objectContaining({ name: 'Alice', ownerDisplayName: 'Alice' }));
+  });
+
+  it('names the field the editor shows when something is missing or too long', () => {
+    const { store, service } = setup();
+    store.profileName.set(' ');
+    store.saveEdit();
+    expect(store.widgetError()).toBe('Enter a name of 1–255 characters.');
+    store.profileName.set('Alice');
+    store.headline.set('x'.repeat(256));
+    store.saveEdit();
+    expect(store.widgetError()).toBe('The Bio must be at most 255 characters.');
+    expect(store.widgetError()).not.toMatch(/title|description/i);
     expect(service.saveEditor).not.toHaveBeenCalled();
-    expect(store.widgetError()).toBe('Title and description are required.');
   });
 
   it('preserves drafts and displays a conflict without claiming success', () => {
@@ -183,3 +204,77 @@ describe('Leaving and deleting boards', () => {
     expect(TestBed.inject(UserStoreService).profile()).toBeNull();
   });
 });
+
+describe('Board editor: untouched boards stay untouched', () => {
+  it('opening and cancelling a widget keeps saved order numbers, so gaps do not look like edits', () => {
+    const { store } = setup();
+    const gappy: Widget[] = [{ ...link, id: 1, order: 0 }, { ...link, id: 2, order: 4 }, { ...link, id: 3, order: 9 }];
+    store.startEdit(board, gappy);
+    expect(store.hasUnsavedChanges()).toBe(false);
+    const opened = store.drafts()[1];
+    store.selectDraft(opened);
+    store.updateDraft(opened, { linkUrl: 'https://example.com/typed' });
+    expect(store.hasUnsavedChanges()).toBe(true);
+    store.restoreDraft(opened, 1);
+    expect(store.drafts().map(draft => draft.order)).toEqual([0, 4, 9]);
+    expect(store.drafts().map(draft => draft.id)).toEqual([1, 2, 3]);
+    expect(store.hasUnsavedChanges()).toBe(false);
+  });
+
+  it('keeps Edit available while the same board refreshes, and still obeys the new answer', () => {
+    const { store, service } = setup();
+    store.cancelEdit();
+    expect(store.canEdit()).toBe(true);
+    const answer = new Subject<{ canEdit: boolean }>();
+    service.getBoardPermissions.mockReturnValue(answer);
+    store.reload();
+    expect(service.getBoardPermissions).toHaveBeenCalledTimes(2);
+    expect(store.canEdit()).toBe(true);
+    answer.next({ canEdit: false });
+    expect(store.canEdit()).toBe(false);
+  });
+});
+
+describe('Board settings saves', () => {
+  function settingsSetup() {
+    const context = setup();
+    context.store.cancelEdit();
+    const updateBoardIdentity = vi.fn((_slug: string, payload: { boardName: string; boardUrl: string }) =>
+      of<Board>({ ...board, boardName: payload.boardName, boardUrl: payload.boardUrl, ownerUsername: 'alice', version: 8 }));
+    (context.service as Record<string, unknown>)['updateBoardIdentity'] = updateBoardIdentity;
+    return { ...context, updateBoardIdentity };
+  }
+
+  it('stays on an old /b/ link after a save, and only moves when the URL itself is renamed', () => {
+    const { store, navigate, updateBoardIdentity } = settingsSetup();
+    store.settings.name.set('Renamed');
+    store.saveSettings();
+    expect(updateBoardIdentity).toHaveBeenCalledTimes(1);
+    expect(navigate).not.toHaveBeenCalled();
+    store.settings.slug.set('new-url');
+    store.saveSettings();
+    expect(navigate).toHaveBeenCalledExactlyOnceWith('/alice/new-url');
+  });
+
+  it('does not treat padding or URL letter case as unsaved work, and shows the saved text again', () => {
+    const { store, updateBoardIdentity } = settingsSetup();
+    store.settings.name.set('  Mine ');
+    store.settings.slug.set('My-Board');
+    expect(store.settings.changed()).toBe(false);
+    expect(store.hasUnsavedChanges()).toBe(false);
+    expect(store.settingsFeedback()).not.toBe('Unsaved board settings');
+    store.saveSettings();
+    expect(updateBoardIdentity).not.toHaveBeenCalled();
+    expect(store.settings.name()).toBe('Mine');
+    expect(store.settings.slug()).toBe('my-board');
+    // Real edits, including an unusable URL, still count.
+    store.settings.name.set('mine');
+    expect(store.settings.changed()).toBe(true);
+    store.settings.name.set('Mine');
+    store.settings.slug.set('not a url!');
+    expect(store.settings.changed()).toBe(true);
+    store.settings.slug.set('');
+    expect(store.settings.changed()).toBe(true);
+  });
+});
+

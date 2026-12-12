@@ -82,6 +82,15 @@ class InsightsApiIntegrationTest extends ApiIntegrationTestSupport {
   }
 
   @Test
+  void anOverlongViewSourceIsABadRequestNotAConflict() throws Exception {
+    String payload = "{\"boardId\":\"default\",\"source\":\"" + "x".repeat(256) + "\"}";
+    mockMvc.perform(post("/api/insights/view").contentType(org.springframework.http.MediaType.APPLICATION_JSON).content(payload))
+        .andExpect(status().isBadRequest())
+        .andExpect(jsonPath("$.errors[0].message").value("source must be at most 255 characters"));
+    org.junit.jupiter.api.Assertions.assertEquals(0, viewEventRepository.count());
+  }
+
+  @Test
   void repeatViewsFromOneForwardedAddressCountOnce() throws Exception {
     // Same client behind the proxy three times, then a second client through the same proxy.
     for (String forwarded : new String[]{"203.0.113.7, 10.0.0.2", "203.0.113.7, 10.0.0.2", "203.0.113.7, 10.0.0.9",

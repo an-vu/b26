@@ -21,15 +21,19 @@ Six themes: **Berry**, **Aero**, **Aqua**, **Omakase**, **Kiwi**, and **Valencia
 
 Values for both were tuned in the Pattern Lab prototype and live in `star-sky.ts` and `lava-looks.ts`. Visitors see saved appearance; writes remain owner/admin only.
 
-The theme picker uses five previews in one row. Theme, color, and pattern labels reflect the hovered choice, then return to the selection. Reset to default is part of the shared appearance controls. Board switcher and red Delete board remain board-only tools. The switcher selects boards and sets the main board inside Board Settings. Switcher and delete-confirmation views keep the panel height and bottom action row, with their content centered.
+The theme picker uses six previews in one row; Berry's is a small version of its pearl wallpaper. Theme, color, and pattern labels reflect the hovered choice, then return to the selection. Reset to default is part of the shared appearance controls. The **Boards** button (board switcher) and red Delete board remain board-only tools; Boards and Reset to default share the row's width equally. The switcher selects boards and sets the main board inside Board Settings. Switcher and delete-confirmation views keep the panel height and bottom action row, with their content centered.
+
+## Berry wallpaper
+
+Berry's wallpaper is four soft color fields that drift slowly and swing gently in hue (`components/berry-aura`, colors in `themes/berry-aura.ts`, layout and motion in `themes/berry.css`). It replaces the earlier two light arcs and pale washes. On the default paper the colors are Berry's dock cyan, blue and purple plus pearl pink; on a dark page they glow brighter; on a colored board they are built from that color's neighboring hues so the wallpaper shows on any color. Black and gray boards keep Berry's own colors. Patterns draw above it. With reduced motion on, it is still.
 
 ## Layout and panels
 
-The footer keeps the brand's cyan Home, blue Search, and purple Account dots. Hover labels are removed. Home Settings, Account, Board Settings, Search, and About share a theme-specific panel surface. Toolbar settings and Search use a 12px gap from the footer; About centers in the viewport. Shared responsive tokens control panel width and padding. Content-specific dimensions remain explicit.
+The footer keeps the brand's cyan Home, blue Search, and purple Account dots. Hovering a dot shows its name as plain text above the dock: Home starts at its dot's left edge, Search is centered, and the Account dot shows `@username` ending at its right edge ("Account" when signed out). The text fades and slides in, and is hidden while the Search or Account panel is open. Home Settings, Account, Board Settings, Search, and About share a theme-specific panel surface. Toolbar settings and Search use a 12px gap from the footer; About centers in the viewport. Shared responsive tokens control panel width and padding. Content-specific dimensions remain explicit.
 
 - **Sidebar:** centered avatar placeholder, owner's display name, @username, placeholder Likes/Followers/Following, description, and optional website/social link. Edit/Save/Cancel live here only, with Save left and Cancel right. Empty links are hidden outside editing; the edit placeholder is “Link in bio.”
 - **Search:** bottom-left input, results above it, display name/@username left and Likes right. Likes are currently placeholders, not live social data.
-- **Account:** @username heading, transparent notification area with an empty state, then Insights, My Board, and Settings. Settings replaces the notification content with centered Settings and Sign Out buttons while retaining the action row and panel height. No board list here; notifications are a placeholder.
+- **Account:** @username heading, transparent notification area with an empty state, then a row of two equal text buttons: **Insights**, and the name of your main board (it opens `/username`; it reads "Main board" when none is set), plus More for Settings. Settings replaces the notification content with centered Settings and Sign Out buttons while retaining the action row and panel height. No board list here; notifications are a placeholder.
 - **About:** click BlueBerry at bottom right. Viewport-centered compact themed panel with abstract circular icon, Apple Garamond-first BlueBerry wordmark, Version 26.1, and disabled Contact/Legal placeholders. Apple Garamond is not bundled; serif fallbacks apply where unavailable.
 
 CSS animations pause when the page is hidden. Meteor's canvas loop and the widget scroll-bounce animation also stop, then resume without catching up the hidden interval. Reduced motion gives Meteor a static frame with no idle rendering loop. Third-party embeds retain their own playback behavior.
@@ -67,7 +71,7 @@ All toolbar panels and compact dialogs use `PanelBehaviorDirective` for dismissa
 
 `BoardPageComponent` coordinates loading, draft state, permissions, and transactional saves. Its visible features live in `BoardProfileComponent` (profile fields and edit actions), `BoardSettingsComponent` (settings, switcher, confirmation, and footer tools), and `WidgetEditorComponent` (the shared new/existing widget form). Inputs and outputs keep these views separate from persistence.
 
-`IconComponent` owns common navigation, action, reaction, and pattern SVGs. Labels belong to the surrounding button; the SVG is decorative. Unique artwork remains local. `appearance-values.ts` shares paper-color normalization, night tinting, and foreground contrast between Board and the site theme.
+`IconComponent` owns common navigation, action, reaction, and pattern icons. They are Apple SF Symbols exported as filled outlines, kept in one table so the set can be swapped; SF Symbols are licensed for apps on Apple platforms, so they are a trial and would be replaced before relying on them publicly. Labels belong to the surrounding button; the icon is decorative. Unique artwork remains local. `appearance-values.ts` shares paper-color normalization, night tinting, and foreground contrast between Board and the site theme.
 
 Routes use `loadComponent` so page code is fetched on demand. Board aliases retain their existing ordering and unsaved-edit guards.
 

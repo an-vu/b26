@@ -41,6 +41,13 @@ export class SiteNavigationComponent {
   /** While a stored session is still being confirmed, the Account panel does not offer Sign In. */
   readonly restoring = inject(AccountLoadingService).pending;
   readonly user = computed(() => this.authUser() ? this.users.profile() ?? this.authUser() : null);
+  /** Hover label of the Account dot: the signed-in username, or the dot's plain name. */
+  readonly accountLabel = computed(() => { const username = this.user()?.username; return username ? '@' + username : 'Account'; });
+  /** The Account panel's button to /username: named after the main board it opens, "Main board" while there is none. */
+  readonly mainBoardLabel = computed(() => {
+    const id = this.users.mainBoardId();
+    return (id && this.boards.boards().find(board => board.id === id)?.boardName) || 'Main board';
+  });
   /** One keyed item: Safari can retain an old backdrop, so the footer glass is rebuilt when the canvas changes. */
   readonly footerBackdrop = computed(() => [{ id: `${this.theme.themeId()}:${this.theme.colorMode()}:${this.theme.background()}` }]);
   readonly accountOpen = signal(false);

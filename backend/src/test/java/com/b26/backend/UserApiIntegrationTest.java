@@ -127,6 +127,16 @@ class UserApiIntegrationTest extends ApiIntegrationTestSupport {
   }
 
   @Test
+  void patchMyUserProfile_takenUsernameIsAConflictLikeAtSignup() throws Exception {
+    issueAuthTokenForUser("name-holder");
+    mockMvc.perform(authJson(patch(API_USERS_ME),
+            "{\"displayName\":\"An Vu\",\"username\":\"name-holder\",\"email\":\"anvu@local\"}"))
+        .andExpect(status().isConflict())
+        .andExpect(jsonPath("$.message").value("username already in use"));
+    org.junit.jupiter.api.Assertions.assertEquals("anvu", appUserRepository.findById("anvu").orElseThrow().getUsername());
+  }
+
+  @Test
   void patchMyUserProfile_requiresAnUnusedEmail() throws Exception {
     issueAuthTokenForUser("email-owner");
     String profile = "{\"displayName\":\"An Vu\",\"username\":\"anvu\",\"email\":%s}";

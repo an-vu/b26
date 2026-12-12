@@ -1,5 +1,6 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import { ChangeDetectorRef, Component, inject, input } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
 import { catchError, map, Observable, of, switchMap } from 'rxjs';
@@ -19,7 +20,8 @@ import { BoardService } from '../../services/board.service';
 export class SigninFormComponent {
   readonly widget = input<Widget>();
 
-  showSignup = inject(ActivatedRoute).snapshot.queryParamMap?.get('mode') === 'signup';
+  private readonly route = inject(ActivatedRoute);
+  showSignup = this.route.snapshot.queryParamMap?.get('mode') === 'signup';
   private readonly cdr = inject(ChangeDetectorRef);
   private readonly authService = inject(AuthService);
   private readonly boardService = inject(BoardService);
@@ -29,6 +31,17 @@ export class SigninFormComponent {
   password = '';
   isSubmitting = false;
   errorMessage = '';
+
+  constructor() {
+    // A link to ?mode=signup (or back to plain /signin) can arrive while this form is already open.
+    this.route.queryParamMap?.pipe(takeUntilDestroyed()).subscribe((params) => {
+      const signup = params.get('mode') === 'signup';
+      if (signup === this.showSignup) return;
+      this.showSignup = signup;
+      this.errorMessage = '';
+      this.cdr.markForCheck();
+    });
+  }
 
   onSigninSubmit(): void {
     if (this.isSubmitting) {
@@ -42,6 +55,10 @@ export class SigninFormComponent {
 
     if (!email) {
       this.errorMessage = 'Email is required.';
+      return;
+    }
+    if (!password) {
+      this.errorMessage = 'Password is required.';
       return;
     }
 
