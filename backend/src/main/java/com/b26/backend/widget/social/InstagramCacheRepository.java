@@ -54,6 +54,26 @@ public class InstagramCacheRepository {
         """, limit) > 0;
   }
 
+  /** Read-only: whether this board owner may still cause a provider fetch today. */
+  public boolean ownerHasBudget(String ownerUserId, int limit) {
+    Integer used = db.query("""
+        SELECT requests FROM instagram_owner_fetch_budget
+        WHERE fetch_day = (CURRENT_TIMESTAMP AT TIME ZONE 'UTC')::date AND owner_user_id = ?
+        """, (rs, row) -> rs.getInt(1), ownerUserId).stream().findFirst().orElse(0);
+    return used < limit;
+  }
+
+  /** Counts one provider fetch against the board owner whose widget asked for it. */
+  public boolean claimOwnerFetch(String ownerUserId, int limit) {
+    return limit > 0 && db.update("""
+        INSERT INTO instagram_owner_fetch_budget(fetch_day, owner_user_id, requests)
+        VALUES ((CURRENT_TIMESTAMP AT TIME ZONE 'UTC')::date, ?, 1)
+        ON CONFLICT(fetch_day, owner_user_id) DO UPDATE
+        SET requests = instagram_owner_fetch_budget.requests + 1
+        WHERE instagram_owner_fetch_budget.requests < ?
+        """, ownerUserId, limit) > 0;
+  }
+
   /**
    * Stores a usable result for SUCCESS_TTL. Anything else schedules a retry and keeps the last
    * usable payload, so a failed fetch or an exhausted budget never replaces good data.

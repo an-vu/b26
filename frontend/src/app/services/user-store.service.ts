@@ -1,6 +1,7 @@
 import { inject, Injectable, signal } from '@angular/core';
 import { Observable, Subject, Subscription } from 'rxjs';
-import { takeUntil, tap } from 'rxjs/operators';
+import { finalize, takeUntil, tap } from 'rxjs/operators';
+import { AccountLoadingService } from './account-loading.service';
 import { BoardService } from './board.service';
 import type { UpdateUserProfileRequest, UserProfile } from '../models/board';
 
@@ -8,6 +9,7 @@ import type { UpdateUserProfileRequest, UserProfile } from '../models/board';
 @Injectable({ providedIn: 'root' })
 export class UserStoreService {
   private readonly boardService = inject(BoardService);
+  private readonly loading = inject(AccountLoadingService);
   private readonly profileState = signal<UserProfile | null>(null);
   private readonly mainBoardIdState = signal('');
   private profileRequest?: Subscription;
@@ -19,7 +21,10 @@ export class UserStoreService {
 
   refreshMyProfile(): void {
     this.profileRequest?.unsubscribe();
-    this.profileRequest = this.boardService.getMyProfile().subscribe({
+    this.loading.loadingProfile.set(true);
+    this.profileRequest = this.boardService.getMyProfile().pipe(
+      finalize(() => this.loading.loadingProfile.set(false)),
+    ).subscribe({
       next: (profile) => this.profileState.set(profile),
       error: () => this.profileState.set(null),
     });

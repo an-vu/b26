@@ -15,10 +15,13 @@ public class InstagramController {
   private final WidgetService widgets;
   private final InstagramService instagram;
   private final InstagramImageCache images;
-  public InstagramController(WidgetService widgets, InstagramService instagram, InstagramImageCache images) {
+  private final com.b26.backend.board.persistence.BoardRepository boards;
+  public InstagramController(WidgetService widgets, InstagramService instagram, InstagramImageCache images,
+      com.b26.backend.board.persistence.BoardRepository boards) {
     this.widgets = widgets;
     this.instagram = instagram;
     this.images = images;
+    this.boards = boards;
   }
   @GetMapping
   public InstagramProfile get(@PathVariable String boardId, @PathVariable long widgetId, @RequestParam String expectedUsername) {
@@ -27,7 +30,9 @@ public class InstagramController {
     String username = username(widget.config().path("url").asText());
     if (username == null) throw new NotFoundException("Instagram profile not found");
     if (!username.equalsIgnoreCase(expectedUsername)) return InstagramProfile.state("unavailable");
-    return instagram.get(username);
+    String ownerUserId = boards.findById(boardId).orElseThrow(() -> new NotFoundException("Instagram profile not found"))
+        .getOwnerUserId();
+    return instagram.get(username, ownerUserId);
   }
   @GetMapping("/images/{index}")
   public org.springframework.http.ResponseEntity<byte[]> image(@PathVariable String boardId,

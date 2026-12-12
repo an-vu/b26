@@ -1,6 +1,6 @@
 import { inject, Injectable } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
-import { BehaviorSubject, Observable, Subject, takeUntil, tap } from 'rxjs';
+import { BehaviorSubject, catchError, Observable, of, Subject, takeUntil, tap } from 'rxjs';
 import type {
   AuthMeResponse,
   AuthSessionResponse,
@@ -39,10 +39,26 @@ export class AuthService {
 
   signout(): Observable<void> {
     return this.http.post<void>(`/api/auth/signout`, {}).pipe(
+      // Signing out always ends the session in this browser, even when the server already
+      // expired it or cannot be reached.
+      catchError(() => of(undefined)),
       tap(() => {
         this.clearSession();
       })
     );
+  }
+
+  /** The server keeps this session and signs out every other one. */
+  changePassword(currentPassword: string, newPassword: string): Observable<void> {
+    return this.http.post<void>(`/api/auth/password`, { currentPassword, newPassword });
+  }
+
+  signoutEverywhere(): Observable<void> {
+    return this.http.post<void>(`/api/auth/signout-all`, {}).pipe(tap(() => this.clearSession()));
+  }
+
+  deleteAccount(currentPassword: string): Observable<void> {
+    return this.http.post<void>(`/api/users/me/delete`, { currentPassword }).pipe(tap(() => this.clearSession()));
   }
 
   getAccessToken(): string {

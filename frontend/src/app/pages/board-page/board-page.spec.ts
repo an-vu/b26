@@ -162,6 +162,54 @@ describe('BoardPageComponent', () => {
     expect(fixture.nativeElement.querySelector('app-widget-library')).toBeNull();
   });
 
+  it('keeps the open widget\'s edits when Save is pressed, and still cancels them on any other outside press', () => {
+    const saveEditor = vi.fn((_url: string, _request: import('../../models/board').SaveBoardEditRequest) => EMPTY);
+    (boardServiceStub as unknown as { saveEditor: typeof saveEditor }).saveEditor = saveEditor;
+    create();
+    store.startEdit({ id: 'default', boardName: 'Default', boardUrl: 'default', name: 'An Vu', headline: 'Hello', version: 1 },
+      [{ id: 5, type: 'link', title: 'Social', layout: 'span-1', enabled: true, order: 0, config: { url: 'https://example.com/old' } }]);
+    fixture.detectChanges();
+    const saveButton = fixture.nativeElement.querySelector('.profile-edit-actions button') as HTMLButtonElement;
+    expect(saveButton.textContent).toContain('Save');
+
+    fixture.nativeElement.querySelector('.widget-edit-tile').click(); fixture.detectChanges();
+    store.updateDraft(store.drafts()[0], { linkUrl: 'https://example.com/discarded' });
+    fixture.nativeElement.querySelector('.board-rail .profile-avatar').dispatchEvent(new Event('pointerdown', { bubbles: true }));
+    fixture.detectChanges();
+    expect(store.drafts()[0].linkUrl).toBe('https://example.com/old');
+
+    fixture.nativeElement.querySelector('.widget-edit-tile').click(); fixture.detectChanges();
+    store.updateDraft(store.drafts()[0], { linkUrl: 'https://example.com/new' });
+    saveButton.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+    saveButton.click();
+    expect(store.selectedDraft()).toBeUndefined();
+    expect(saveEditor).toHaveBeenCalledExactlyOnceWith('default', expect.objectContaining({
+      widgets: [expect.objectContaining({ id: 5, config: { url: 'https://example.com/new' } })],
+    }));
+  });
+
+  it('offers Discard changes after a failed settings save and loads the saved board again', () => {
+    boardServiceStub.updateBoardIdentity = () => throwError(() => ({ status: 409, error: { message: 'Board changed in another tab' } }));
+    create();
+    store.openSettings();
+    component.changeAppearance({ ...component.settings.appearance(), pattern: 'rainfall', patternIntensity: 'light' });
+    fixture.detectChanges();
+    expect(store.identityError()).toContain('another tab');
+    const getBoard = vi.fn((_slug: string) => of({ id: 'default', boardName: 'Latest name', boardUrl: 'default', name: 'An Vu', headline: '', version: 9 }));
+    boardServiceStub.getBoard = getBoard;
+    const buttons = Array.from(fixture.nativeElement.querySelectorAll('#board-settings-panel button')) as HTMLButtonElement[];
+    expect(buttons.some(button => button.textContent?.includes('Retry saving'))).toBe(true);
+    buttons.find(button => button.textContent?.includes('Discard changes'))!.click();
+    fixture.detectChanges();
+    expect(getBoard).toHaveBeenCalledOnce();
+    expect(store.identityError()).toBe('');
+    expect(component.settings.changed()).toBe(false);
+    expect(component.settings.appearance().pattern).not.toBe('rainfall');
+    expect(component.settings.name()).toBe('Latest name');
+    expect(component.settings.version()).toBe(9);
+    expect(store.settingsOpen()).toBe(false);
+  });
+
   it('requires confirmation and keeps the board when deletion is cancelled', () => {
     create();
     const remove = vi.spyOn(boardServiceStub, 'deleteBoard');

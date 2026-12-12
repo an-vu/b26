@@ -126,7 +126,7 @@ class PermissionMatrixIntegrationTest extends ApiIntegrationTestSupport {
     mockMvc.perform(routed(HttpMethod.PATCH, path, variant).contentType(MediaType.APPLICATION_JSON)
         .content(payload)).andExpect(status().isUnauthorized());
     mockMvc.perform(routed(HttpMethod.PATCH, path, variant).header(AUTHORIZATION_HEADER, outsider.token())
-        .contentType(MediaType.APPLICATION_JSON).content(payload)).andExpect(status().isForbidden());
+        .contentType(MediaType.APPLICATION_JSON).content(payload)).andExpect(status().isNotFound());
     mockMvc.perform(routed(HttpMethod.PATCH, path, variant).header(AUTHORIZATION_HEADER, owner.token())
         .contentType(MediaType.APPLICATION_JSON).content(payload)).andExpect(status().isOk());
   }
@@ -138,8 +138,9 @@ class PermissionMatrixIntegrationTest extends ApiIntegrationTestSupport {
     JsonNode before = snapshot();
     var mutation = mutation(operation, before);
     mockMvc.perform(mutation.request()).andExpect(status().isUnauthorized());
+    // The board is private: to another user it does not exist.
     mockMvc.perform(mutation.request().header(AUTHORIZATION_HEADER, outsider.token()))
-        .andExpect(status().isForbidden());
+        .andExpect(status().isNotFound());
     assertEquals(before, snapshot(), "Denied writes must leave metadata, revision and widgets intact");
     // Requests normally use separate persistence contexts; do not retain widgets across a board deletion.
     entityManager.flush();
@@ -212,7 +213,7 @@ class PermissionMatrixIntegrationTest extends ApiIntegrationTestSupport {
       mockMvc.perform(patch(API_USERS_ME).header(AUTHORIZATION_HEADER, actor.token())
           .contentType(MediaType.APPLICATION_JSON).content(objectMapper.writeValueAsString(java.util.Map.of(
               "userId", owner.id(), "displayName", "My own name", "username", actor.id(),
-              "email", actor.id() + "@example.com", "role", "ADMIN"))))
+              "email", appUserRepository.findById(actor.id()).orElseThrow().getEmail(), "role", "ADMIN"))))
           .andExpect(status().isOk()).andExpect(jsonPath("$.userId").value(actor.id()));
       mockMvc.perform(put(API_USERS_ME_PREFERENCES + "/home").header(AUTHORIZATION_HEADER, actor.token())
           .contentType(MediaType.APPLICATION_JSON).content("{\"radiusStep\":5,\"spacingStep\":3,\"userId\":\""

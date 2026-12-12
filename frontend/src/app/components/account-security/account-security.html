@@ -1,0 +1,57 @@
+@if (profile()) {
+<article class="widget">
+  <h3>Security</h3>
+
+  <section class="settings-section">
+    <p class="settings-section-title">Password</p>
+    <label class="settings-field">
+      <div class="settings-input-status-row">
+        <span class="app-text-field"><span class="app-text-field-label" aria-hidden="true">Current password</span><input
+          type="password" autocomplete="current-password" name="currentPassword" [(ngModel)]="currentPassword"
+          placeholder="Current password" aria-label="Current password" /></span>
+      </div>
+    </label>
+    <label class="settings-field">
+      <div class="settings-input-status-row">
+        <span class="app-text-field"><span class="app-text-field-label" aria-hidden="true">New password</span><input
+          type="password" autocomplete="new-password" name="newPassword" [(ngModel)]="newPassword"
+          (keydown.enter)="changePassword()" placeholder="New password" aria-label="New password, at least 8 characters" /></span>
+        @if (passwordChanged()) {
+          <em class="settings-saved-indicator">Saved</em>
+        }
+      </div>
+    </label>
+    <p class="auth-message">At least 8 characters. Changing it signs you out on other devices.</p>
+    <div class="settings-actions">
+      <button class="app-button" type="button" (click)="changePassword()" [disabled]="busy()">Change password</button>
+      <button class="app-button" type="button" (click)="signOutEverywhere()" [disabled]="busy()">Sign out everywhere</button>
+    </div>
+  </section>
+
+  <section class="settings-section">
+    <p class="settings-section-title">Delete account</p>
+    @if (confirmingDelete()) {
+      <p class="auth-message">This deletes your account, every board you own, and their visit history. It cannot be undone.</p>
+      <label class="settings-field">
+        <div class="settings-input-status-row">
+          <span class="app-text-field"><span class="app-text-field-label" aria-hidden="true">Current password</span><input
+            type="password" autocomplete="current-password" name="deletePassword" [(ngModel)]="deletePassword"
+            placeholder="Current password" aria-label="Current password to delete account" /></span>
+        </div>
+      </label>
+      <div class="settings-actions">
+        <button class="app-button app-button--danger" type="button" (click)="deleteAccount()" [disabled]="busy()">Delete my account</button>
+        <button class="app-button" type="button" (click)="cancelDelete()" [disabled]="busy()">Cancel</button>
+      </div>
+    } @else {
+      <div class="settings-actions">
+        <button class="app-button app-button--danger" type="button" (click)="confirmingDelete.set(true)" [disabled]="busy()">Delete account…</button>
+      </div>
+    }
+  </section>
+
+  @if (error()) {
+    <p role="alert" class="settings-status settings-status--error">{{ error() }}</p>
+  }
+</article>
+}

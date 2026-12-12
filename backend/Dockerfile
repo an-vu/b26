@@ -14,5 +14,9 @@ RUN apt-get update && apt-get install -y --no-install-recommends curl && rm -rf 
 
 COPY --from=build /app/target/backend-0.0.1-SNAPSHOT.jar app.jar
 
+# Run without root privileges.
+RUN useradd --system --uid 10001 --no-create-home app
+USER app
+
 EXPOSE 8080
 ENTRYPOINT ["java", "-jar", "app.jar"]

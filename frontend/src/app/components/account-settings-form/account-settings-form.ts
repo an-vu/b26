@@ -11,6 +11,7 @@ import type { Widget } from '../../models/widget';
 import { BoardStoreService } from '../../services/board-store.service';
 import { BoardService } from '../../services/board.service';
 import { UserStoreService } from '../../services/user-store.service';
+import { AccountLoadingService } from '../../services/account-loading.service';
 import type { UpdateUserProfileRequest, UserProfile } from '../../models/board';
 
 type UserSettingsState = {
@@ -18,6 +19,9 @@ type UserSettingsState = {
   username: string;
   email: string;
   profileSavedField: 'displayName' | 'username' | 'email' | null;
+  /** Typed to confirm an email change; never stored. */
+  emailPassword: string;
+  emailSaving: boolean;
   mainBoardId: string;
   saved: boolean;
   errorMessage: string;
@@ -42,6 +46,8 @@ export class AccountSettingsFormComponent {
   private readonly userStore = inject(UserStoreService);
   private readonly authService = inject(AuthService);
   private readonly router = inject(Router);
+  /** While a stored session is still being confirmed, the sign-in prompt would be wrong. */
+  readonly restoring = inject(AccountLoadingService).pending;
   isSigningOut = false;
   private readonly state = signal<UserSettingsState>(this.emptyState());
   private readonly accountReset$ = new Subject<void>();
@@ -53,6 +59,8 @@ export class AccountSettingsFormComponent {
       username: '',
       email: '',
       profileSavedField: null,
+      emailPassword: '',
+      emailSaving: false,
       mainBoardId: '',
       saved: false,
       errorMessage: '',
@@ -62,8 +70,15 @@ export class AccountSettingsFormComponent {
   private readonly saveRequests$ = new Subject<string>();
   private readonly saveProfileRequests$ = new Subject<void>();
   private lastEditedProfileField: 'displayName' | 'username' | 'email' | null = null;
+  /** True from a keystroke until a save has answered for exactly what the fields now hold. */
+  private profileEditPending = false;
   /** SiteThemeService loads the profile, preferences and boards whenever the account changes. */
-  readonly vm = computed(() => ({ boards: this.boardStore.boards(), ...this.state(), profile: this.userStore.profile() }));
+  readonly vm = computed(() => {
+    const state = this.state(), profile = this.userStore.profile();
+    // The email is the sign-in name, so a different one waits for the password instead of autosaving.
+    const emailChanged = !!profile && state.email.trim().toLowerCase() !== (profile.email ?? '').trim().toLowerCase();
+    return { boards: this.boardStore.boards(), ...state, profile, emailChanged };
+  });
 
   constructor() {
     effect(() => {
@@ -120,14 +135,19 @@ export class AccountSettingsFormComponent {
         // Keep the request stream alive, but discard a queued edit when its account changes.
         switchMap(() => timer(600).pipe(takeUntil(this.accountReset$))),
         map(() => {
-          const current = this.state();
+          const { displayName, username } = this.state();
+          // Autosave never changes the email: it sends the saved one back.
+          const email = this.userStore.profile()?.email ?? '';
           return {
-            displayName: current.displayName.trim(),
-            username: current.username.trim(),
-            email: current.email.trim(),
-          } satisfies UpdateUserProfileRequest;
+            typed: { displayName, username },
+            payload: {
+              displayName: displayName.trim(),
+              username: username.trim(),
+              email: email.trim(),
+            } satisfies UpdateUserProfileRequest,
+          };
         }),
-        switchMap((payload) => {
+        switchMap(({ typed, payload }) => {
           const missing = !payload.displayName || !payload.username
             ? 'displayName and username are required' : !payload.email ? 'Email is required' : '';
           if (missing) {
@@ -135,7 +155,7 @@ export class AccountSettingsFormComponent {
           }
           return this.userStore.updateMyProfile(payload).pipe(
             takeUntil(this.accountReset$),
-            map((profile) => ({ ok: true as const, profile })),
+            map((profile) => ({ ok: true as const, profile, sent: typed })),
             catchError((error) => of({ ok: false as const, error }))
           );
         }),
@@ -152,12 +172,19 @@ export class AccountSettingsFormComponent {
         }
 
         this.boardStore.refreshBoards();
+        // A field edited again while this save was in flight keeps what the user typed; its own
+        // save is already queued. Only untouched fields take the server's normalized value.
+        const { sent, profile } = result;
+        const typed = this.state();
+        const untouched = (field: 'displayName' | 'username') => typed[field] === sent[field];
+        const settled = untouched('displayName') && untouched('username');
+        // An email draft waiting for its password also has to survive the profile being republished.
+        this.profileEditPending = !settled || this.vm().emailChanged;
         this.state.update(current => ({
           ...current,
-          displayName: result.profile.displayName,
-          username: result.profile.username,
-          email: result.profile.email ?? '',
-          profileSavedField: this.lastEditedProfileField,
+          displayName: untouched('displayName') ? profile.displayName : current.displayName,
+          username: untouched('username') ? profile.username : current.username,
+          profileSavedField: settled ? this.lastEditedProfileField : null,
           errorMessage: '',
           isHydrating: false,
         }));
@@ -177,9 +204,12 @@ export class AccountSettingsFormComponent {
       this.accountReset$.next();
       this.accountId = id;
       this.lastEditedProfileField = null;
+      this.profileEditPending = false;
       this.state.set(this.emptyState());
     }
     if (!profile) return;
+    // The store also republishes the profile after each save; never let that replace newer typing.
+    if (this.profileEditPending) return;
     this.state.update(current => ({
       ...current,
       displayName: profile.displayName,
@@ -226,7 +256,7 @@ export class AccountSettingsFormComponent {
 
   onProfileFieldChanged(field: 'displayName' | 'username' | 'email', value: string) {
     if (!this.accountId) return;
-    this.lastEditedProfileField = field;
+    this.profileEditPending = true;
     const current = this.state();
     this.state.set({
       ...current,
@@ -234,9 +264,51 @@ export class AccountSettingsFormComponent {
       profileSavedField: null,
       errorMessage: '',
     });
+    // A new email is saved by confirmEmailChange, with the password.
+    if (field === 'email') return;
+    this.lastEditedProfileField = field;
     if (current.isHydrating) {
       return;
     }
     this.saveProfileRequests$.next();
+  }
+
+  onEmailPasswordChanged(emailPassword: string) {
+    this.state.update(current => ({ ...current, emailPassword, errorMessage: '' }));
+  }
+
+  confirmEmailChange(): void {
+    const profile = this.userStore.profile();
+    const { email, emailPassword, emailSaving } = this.state();
+    if (!profile || emailSaving || !this.vm().emailChanged) return;
+    if (!email.trim()) {
+      this.state.update(current => ({ ...current, errorMessage: 'Email is required' }));
+      return;
+    }
+    this.state.update(current => ({ ...current, emailSaving: true, errorMessage: '' }));
+    // Only the email changes here; name and username keep autosaving on their own.
+    this.userStore.updateMyProfile({
+      displayName: profile.displayName, username: profile.username, email: email.trim(), currentPassword: emailPassword,
+    }).pipe(takeUntil(this.accountReset$), takeUntilDestroyed(this.destroyRef)).subscribe({
+      next: saved => {
+        const typed = this.state();
+        this.profileEditPending = typed.displayName !== saved.displayName || typed.username !== saved.username;
+        this.state.update(current => ({
+          ...current, email: saved.email ?? '', emailPassword: '', emailSaving: false, profileSavedField: 'email', errorMessage: '',
+        }));
+        timer(1200).pipe(takeUntil(this.accountReset$), takeUntilDestroyed(this.destroyRef)).subscribe(() => {
+          if (this.state().profileSavedField) this.state.update(current => ({ ...current, profileSavedField: null }));
+        });
+      },
+      error: error => this.state.update(current => ({
+        ...current, emailSaving: false, errorMessage: getApiErrorMessage(error, 'Unable to change email'),
+      })),
+    });
+  }
+
+  cancelEmailChange(): void {
+    const typed = this.state(), profile = this.userStore.profile();
+    this.profileEditPending = !!profile && (typed.displayName !== profile.displayName || typed.username !== profile.username);
+    this.state.update(current => ({ ...current, email: profile?.email ?? '', emailPassword: '', errorMessage: '' }));
   }
 }

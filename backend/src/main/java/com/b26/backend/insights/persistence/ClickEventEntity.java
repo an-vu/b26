@@ -24,9 +24,6 @@ public class ClickEventEntity {
   @Column(nullable = false)
   private Instant occurredAt;
 
-  @Column(nullable = false)
-  private String sourceIp;
-
   public Long getId() {
     return id;
   }
@@ -53,13 +50,5 @@ public class ClickEventEntity {
 
   public void setOccurredAt(Instant occurredAt) {
     this.occurredAt = occurredAt;
-  }
-
-  public String getSourceIp() {
-    return sourceIp;
-  }
-
-  public void setSourceIp(String sourceIp) {
-    this.sourceIp = sourceIp;
   }
 }

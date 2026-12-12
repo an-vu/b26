@@ -1,6 +1,7 @@
 import { ChangeDetectorRef, Component, DestroyRef, computed, effect, inject, untracked } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { AccountLoadingService } from '../../services/account-loading.service';
 import { forkJoin, switchMap, of, Observable, Subject, Subscription, takeUntil } from 'rxjs';
 import { BoardService } from '../../services/board.service';
 import { BoardStoreService } from '../../services/board-store.service';
@@ -17,7 +18,7 @@ import { getApiErrorMessage } from '../../utils/api-error.util';
     @for (board of boards; track board.id) {<article><div><a [routerLink]="boardRoute(board)">{{board.boardName}}</a><small>{{board.visibility === 'private' ? 'Private' : 'Public'}}{{board.id === mainId ? ' · Main board' : ''}}</small></div>
       <div class="actions"><button class="app-button" type="button" [disabled]="busy" (click)="changeVisibility(board)">{{board.visibility === 'private' ? 'Make public' : 'Make private'}}</button>
       <button class="app-button" type="button" [disabled]="busy" (click)="setMain(board)">{{board.id === mainId ? 'Remove main board' : 'Set as main board'}}</button></div>
-    </article>}@if (!loading && !signedIn) {<p>Sign in to manage your boards.</p>}
+    </article>}@if (!loading && !signedIn) {<p>{{restoring() ? 'Loading boards…' : 'Sign in to manage your boards.'}}</p>}
     @if (!loading && signedIn && !boards.length && !error) {<p>No boards yet.</p>}
     @if (error && signedIn) {<button class="app-button" type="button" [disabled]="loading || busy" (click)="refresh(true)">Retry loading boards</button>}
     @if (signedIn) {<button class="app-button" type="button" [disabled]="loading || busy" (click)="create()">Create private board</button>}
@@ -31,6 +32,8 @@ export class BoardLibraryComponent {
   private readonly userStore = inject(UserStoreService);
   private readonly router = inject(Router);
   private readonly destroyRef = inject(DestroyRef);
+  /** While a stored session is still being confirmed, the visitor prompt would be wrong. */
+  readonly restoring = inject(AccountLoadingService).pending;
   readonly boardRoute = boardRoute;
   boards: Board[] = []; mainId = ''; busy = false; loading = true; error = ''; signedIn = false;
   private refreshRequest?: Subscription;

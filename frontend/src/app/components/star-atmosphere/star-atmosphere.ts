@@ -21,7 +21,10 @@ export class StarAtmosphereComponent {
 
   constructor() {
     effect(() => {
-      this.sky?.configure({ level: this.intensity(), dark: this.dark(), themeId: this.themeId() });
+      // Read the inputs before the optional call: on the first run there is no sky yet, and
+      // inputs read only inside a skipped call would never be tracked.
+      const options = { level: this.intensity(), dark: this.dark(), themeId: this.themeId() };
+      this.sky?.configure(options);
       // A still (reduced-motion) sky only repaints on request, so ask for one after any change.
       this.redraw?.();
     });

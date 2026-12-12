@@ -95,34 +95,81 @@ describe('Settings username changes', () => {
   });
 });
 
-describe('Settings email validation', () => {
-  it('requires an email client-side and surfaces the server conflict message', async () => {
+describe('Settings email change', () => {
+  const profile = { userId: 'alice', displayName: 'Alice', username: 'alice', email: 'alice@example.com' };
+
+  function setup(updateMyProfile: ReturnType<typeof vi.fn>) {
+    TestBed.configureTestingModule({ providers: [
+      { provide: AuthService, useValue: {} }, { provide: Router, useValue: {} },
+      { provide: BoardStoreService, useValue: { boards: signal([]), refreshBoards: vi.fn() } },
+      { provide: UserStoreService, useValue: {
+        profile: signal(profile), mainBoardId: signal(''), refreshMyPreferences: vi.fn(), setMainBoardId: vi.fn(), updateMyProfile,
+      } },
+      { provide: BoardService, useValue: {} },
+    ] });
+    const fixture = TestBed.createComponent(AccountSettingsFormComponent);
+    fixture.detectChanges();
+    return { fixture, component: fixture.componentInstance };
+  }
+
+  it('never autosaves a new email: it waits for the password, and name edits send the saved email', async () => {
     vi.useFakeTimers();
     try {
-      const profile = { userId: 'alice', displayName: 'Alice', username: 'alice', email: 'alice@example.com' };
-      const updateMyProfile = vi.fn(() => throwError(() => ({ status: 409, error: { message: 'email already in use' } })) as ReturnType<UserStoreService['updateMyProfile']>);
-      TestBed.configureTestingModule({ providers: [
-        { provide: AuthService, useValue: {} }, { provide: Router, useValue: {} },
-        { provide: BoardStoreService, useValue: { boards: signal([]), refreshBoards: vi.fn() } },
-        { provide: UserStoreService, useValue: {
-          profile: signal(profile), mainBoardId: signal(''), refreshMyPreferences: vi.fn(), setMainBoardId: vi.fn(), updateMyProfile,
-        } },
-        { provide: BoardService, useValue: {} },
-      ] });
-      const fixture = TestBed.createComponent(AccountSettingsFormComponent);
-      const component = fixture.componentInstance;
-      fixture.detectChanges();
-      component.onProfileFieldChanged('email', '   ');
+      const updateMyProfile = vi.fn((payload: { displayName: string; email: string }) =>
+        of({ ...profile, displayName: payload.displayName, email: payload.email }));
+      const { fixture, component } = setup(updateMyProfile);
+      expect(component.vm().emailChanged).toBe(false);
+      component.onProfileFieldChanged('email', 'new@example.com');
       await vi.advanceTimersByTimeAsync(650);
       expect(updateMyProfile).not.toHaveBeenCalled();
-      expect(component.vm().errorMessage).toBe('Email is required');
-      component.onProfileFieldChanged('email', 'taken@example.com');
+      expect(component.vm().emailChanged).toBe(true);
+      fixture.detectChanges();
+      expect(fixture.nativeElement.querySelector('input[type="password"]')).not.toBeNull();
+
+      // A name edit while the email draft waits keeps the draft and does not send it.
+      component.onProfileFieldChanged('displayName', 'Alice B');
       await vi.advanceTimersByTimeAsync(650);
-      expect(updateMyProfile).toHaveBeenCalledWith({ displayName: 'Alice', username: 'alice', email: 'taken@example.com' });
-      expect(component.vm().errorMessage).toBe('email already in use');
+      expect(updateMyProfile).toHaveBeenCalledWith({ displayName: 'Alice B', username: 'alice', email: 'alice@example.com' });
+      expect(component.vm().email).toBe('new@example.com');
+
+      component.onEmailPasswordChanged('my-password-123');
+      component.confirmEmailChange();
+      expect(updateMyProfile).toHaveBeenLastCalledWith({
+        displayName: 'Alice', username: 'alice', email: 'new@example.com', currentPassword: 'my-password-123',
+      });
+      expect(component.vm().emailPassword).toBe('');
+      expect(component.vm().profileSavedField).toBe('email');
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it('requires an email, surfaces the server reason, and can be cancelled', () => {
+    const updateMyProfile = vi.fn(() => throwError(() => ({ status: 400, error: {
+      message: 'Validation failed', errors: [{ field: 'currentPassword', message: 'Current password is incorrect' }],
+    } })));
+    const { fixture, component } = setup(updateMyProfile);
+    component.onProfileFieldChanged('email', '   ');
+    component.confirmEmailChange();
+    expect(updateMyProfile).not.toHaveBeenCalled();
+    expect(component.vm().errorMessage).toBe('Email is required');
+    // Letter case alone is not a change.
+    component.onProfileFieldChanged('email', 'ALICE@example.com');
+    expect(component.vm().emailChanged).toBe(false);
+
+    component.onProfileFieldChanged('email', 'taken@example.com');
+    component.onEmailPasswordChanged('wrong');
+    component.confirmEmailChange();
+    expect(component.vm().errorMessage).toBe('Current password is incorrect');
+    expect(component.vm().emailSaving).toBe(false);
+    expect(component.vm().email).toBe('taken@example.com');
+
+    component.cancelEmailChange();
+    expect(component.vm().email).toBe('alice@example.com');
+    expect(component.vm().emailPassword).toBe('');
+    expect(component.vm().emailChanged).toBe(false);
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('input[type="password"]')).toBeNull();
   });
 });
 
@@ -176,6 +223,34 @@ describe('Settings account isolation', () => {
       expect(users.updateMyProfile).toHaveBeenCalledExactlyOnceWith({
         displayName: 'Bobby', username: 'bob', email: bob.email,
       });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('keeps what the user typed while an earlier save was still in flight', async () => {
+    vi.useFakeTimers();
+    try {
+      const { component, users, profileSave, switchTo } = setup();
+      component.onProfileFieldChanged('displayName', 'Ali');
+      await vi.advanceTimersByTimeAsync(650);
+      expect(users.updateMyProfile).toHaveBeenCalledExactlyOnceWith({ displayName: 'Ali', username: 'alice', email: alice.email });
+      // Still typing when the first save answers.
+      component.onProfileFieldChanged('displayName', 'Alison ');
+      const saved = { ...alice, displayName: 'Ali', username: 'alice' };
+      profileSave.next(saved);
+      // The store republishes the saved profile too, as the real UserStoreService does.
+      switchTo(saved, 'alice-board');
+      expect(component.vm().displayName).toBe('Alison ');
+      expect(component.vm().profileSavedField).toBeNull();
+      await vi.advanceTimersByTimeAsync(650);
+      expect(users.updateMyProfile).toHaveBeenLastCalledWith({ displayName: 'Alison', username: 'alice', email: alice.email });
+      profileSave.next({ ...alice, displayName: 'Alison' });
+      expect(component.vm().displayName).toBe('Alison');
+      expect(component.vm().profileSavedField).toBe('displayName');
+      // With nothing pending, a refreshed profile shows again.
+      switchTo({ ...alice, displayName: 'Alison V' }, 'alice-board');
+      expect(component.vm().displayName).toBe('Alison V');
     } finally {
       vi.useRealTimers();
     }

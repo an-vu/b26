@@ -1,12 +1,17 @@
 <article class="widget">
   <h3>{{ widget().title }}</h3>
   @if (safeEmbedUrl) {
+    <!-- Sandbox: players still run, but the framed page cannot navigate this tab, open dialogs, or start downloads.
+         Referrer: origin only, never the board URL. YouTube refuses embeds that send no referrer at all. -->
     <iframe
       class="embed-frame"
       [src]="safeEmbedUrl"
+      [attr.title]="frameTitle"
       loading="lazy"
       width="100%"
       frameborder="0"
+      sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox allow-presentation allow-storage-access-by-user-activation"
+      referrerpolicy="strict-origin-when-cross-origin"
       allow="autoplay; clipboard-write; encrypted-media; fullscreen; picture-in-picture"
     ></iframe>
   } @else {

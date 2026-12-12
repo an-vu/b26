@@ -17,6 +17,8 @@
 - A public main board is optional. Every user, including administrators, can select only a public board they own. Without a selection, `/{username}` shows a minimal profile.
 - Deletion keeps at least one board per owner and rejects a board still selected as main. Archived system-route mappings no longer block deletion.
 - Link clicks require an enabled Link widget belonging to the supplied board. A public board does not make its editor snapshot or analytics public.
+- Changing the sign-in email, changing the password, and deleting the account require the current password. Email and password changes sign out the account's other sessions. Deleting an account removes its boards, widgets, events, preferences, and sessions; the last administrator cannot be deleted.
+- Board pages receive only enabled widgets. Disabled widgets are visible in the editor snapshot, which only the owner or an admin can load.
 - Public board lists exclude private boards for everyone. `/mine` lists only the signed-in user's boards; it is not an administrator's all-board browser.
 
 ## Server enforcement
@@ -26,7 +28,7 @@ Controllers declare an `@ApiAccess` policy. `ApiAuthorizationInterceptor` checks
 `BoardAccessService` shares the owner/admin predicate across reads, writes, and `canEdit`. Board routes resolve slugs; insights resolve stable database IDs. Event endpoints check the board ID from their validated request body before recording anything.
 
 - Unauthorized protected reads return **404**, including editor and insights reads, so private resources are not disclosed.
-- Writes require a valid session (**401** otherwise); a signed-in non-owner/non-admin receives **403**.
+- Writes require a valid session (**401** otherwise). A signed-in non-owner/non-admin receives **403** on a public board and **404** on a private one, so a write cannot reveal that a private board exists.
 - Public reads still work with an absent or expired session. Expired or revoked sessions do not grant private access.
 - Retired APIs return **410** and cannot mutate archived data.
 

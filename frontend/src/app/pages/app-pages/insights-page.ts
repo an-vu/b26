@@ -6,6 +6,7 @@ import { BehaviorSubject, catchError, distinctUntilChanged, map, of, shareReplay
 import { AuthService } from '../../services/auth.service';
 import { BoardService } from '../../services/board.service';
 import { InsightsService } from '../../services/insights.service';
+import { AccountLoadingService } from '../../services/account-loading.service';
 import { AppPageShellComponent } from './app-page-shell';
 
 @Component({
@@ -23,7 +24,7 @@ import { AppPageShellComponent } from './app-page-shell';
           </select>
         </label>
         @if (!boards.length && !error) {
-          <p>No boards available. @if (!(signedIn$ | async)) {<a routerLink="/signin">Sign in</a> to view your insights.}</p>
+          <p>@if (restoring()) {Loading…} @else {No boards available. @if (!(signedIn$ | async)) {<a routerLink="/signin">Sign in</a> to view your insights.}}</p>
         }
       }
       @if (summary$ | async; as summary) {
@@ -44,6 +45,8 @@ export class InsightsPageComponent {
   private readonly boardService = inject(BoardService);
   private readonly insights = inject(InsightsService);
   private readonly cdr = inject(ChangeDetectorRef);
+  /** While a stored session is still being confirmed, the visitor prompt would be wrong. */
+  readonly restoring = inject(AccountLoadingService).pending;
   private readonly account$ = inject(AuthService).user$.pipe(
     map(user => user?.id ?? ''), distinctUntilChanged(),
     tap(() => { this.selected = ''; this.error = ''; this.selection.next(''); }),

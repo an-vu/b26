@@ -26,18 +26,21 @@ public class InsightsService {
   private final BoardRepository boardRepository;
   private final WidgetRepository widgetRepository;
   private final ClickAbuseGuard clickAbuseGuard;
+  private final ViewDedupeGuard viewDedupeGuard;
 
   public InsightsService(
       ClickEventRepository clickEventRepository,
       ViewEventRepository viewEventRepository,
       BoardRepository boardRepository,
       WidgetRepository widgetRepository,
-      ClickAbuseGuard clickAbuseGuard) {
+      ClickAbuseGuard clickAbuseGuard,
+      ViewDedupeGuard viewDedupeGuard) {
     this.clickEventRepository = clickEventRepository;
     this.viewEventRepository = viewEventRepository;
     this.boardRepository = boardRepository;
     this.widgetRepository = widgetRepository;
     this.clickAbuseGuard = clickAbuseGuard;
+    this.viewDedupeGuard = viewDedupeGuard;
   }
 
   @Transactional
@@ -57,7 +60,6 @@ public class InsightsService {
     event.setBoardId(boardId);
     event.setTargetId(targetId);
     event.setOccurredAt(Instant.now());
-    event.setSourceIp(sourceIp);
     clickEventRepository.save(event);
   }
 
@@ -66,11 +68,14 @@ public class InsightsService {
     if (!boardRepository.existsById(boardId)) {
       throw NotFoundException.board(boardId);
     }
+    // Reloads and repeat visits from one address inside the window are one visit, answered the same way.
+    if (!viewDedupeGuard.shouldRecord(sourceIp, boardId)) {
+      return;
+    }
 
     ViewEventEntity event = new ViewEventEntity();
     event.setBoardId(boardId);
     event.setOccurredAt(Instant.now());
-    event.setSourceIp(sourceIp);
     event.setSource(normalizeSource(source));
     event.setDeviceType(resolveDeviceType(userAgent));
     viewEventRepository.save(event);

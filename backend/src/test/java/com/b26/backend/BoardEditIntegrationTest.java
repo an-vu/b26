@@ -111,6 +111,11 @@ class BoardEditIntegrationTest extends ApiIntegrationTestSupport {
     String token = "Bearer " + objectMapper.readTree(signup.getResponse().getContentAsString()).get("accessToken").asText();
     mockMvc.perform(put(API_BOARD + "/" + slug + "/editor").header(AUTHORIZATION_HEADER, token)
         .contentType(MediaType.APPLICATION_JSON).content(request.toString()))
+        .andExpect(status().isNotFound());
+    var shown = boardRepository.findByBoardUrl(slug).orElseThrow();
+    shown.setVisibility("public"); boardRepository.saveAndFlush(shown);
+    mockMvc.perform(put(API_BOARD + "/" + slug + "/editor").header(AUTHORIZATION_HEADER, token)
+        .contentType(MediaType.APPLICATION_JSON).content(request.toString()))
         .andExpect(status().isForbidden());
   }
   @Test

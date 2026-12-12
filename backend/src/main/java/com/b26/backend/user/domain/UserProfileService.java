@@ -1,5 +1,6 @@
 package com.b26.backend.user.domain;
 
+import com.b26.backend.auth.domain.AuthService;
 import com.b26.backend.common.api.BadRequestException;
 import com.b26.backend.common.api.ConflictException;
 import com.b26.backend.common.api.NotFoundException;
@@ -13,9 +14,11 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class UserProfileService {
   private final AppUserRepository appUserRepository;
+  private final AuthService authService;
 
-  public UserProfileService(AppUserRepository appUserRepository) {
+  public UserProfileService(AppUserRepository appUserRepository, AuthService authService) {
     this.appUserRepository = appUserRepository;
+    this.authService = authService;
   }
 
   public UserProfileDto getMyProfile(AppUserEntity user) {
@@ -23,7 +26,8 @@ public class UserProfileService {
   }
 
   @Transactional
-  public UserProfileDto updateMyProfile(String userId, UpdateUserProfileRequest request) {
+  public UserProfileDto updateMyProfile(String userId, UpdateUserProfileRequest request, String bearerToken,
+      String sourceIp) {
     AppUserEntity user = appUserRepository.lockById(userId).orElseThrow(() -> NotFoundException.user(userId));
 
     String normalizedDisplayName = request.displayName().trim();
@@ -48,10 +52,16 @@ public class UserProfileService {
       throw new ConflictException("email already in use");
     }
 
+    // The email is the sign-in identifier: changing it needs the password and signs out other sessions.
+    boolean emailChanged = !normalizedEmail.equalsIgnoreCase(user.getEmail() == null ? "" : user.getEmail().trim());
+    if (emailChanged) authService.requireCurrentPassword(user, request.currentPassword(), sourceIp);
+
     user.setDisplayName(normalizedDisplayName);
     user.setUsername(normalizedUsername);
     user.setEmail(normalizedEmail);
-    return toDto(appUserRepository.saveAndFlush(user));
+    UserProfileDto saved = toDto(appUserRepository.saveAndFlush(user));
+    if (emailChanged) authService.revokeOtherSessions(user.getId(), bearerToken);
+    return saved;
   }
 
   private static String normalizeUsername(String rawUsername) {

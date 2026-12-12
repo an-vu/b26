@@ -5,7 +5,7 @@ Use this page to distinguish an application problem from an unfinished feature. 
 ## Implemented
 
 - Owner-checked `/{username}/{boardSlug}` pages, legacy board links, and per-user main-board shortcuts.
-- Signup, password sign-in, sign-out, and bearer sessions.
+- Signup, password sign-in, sign-out, and bearer sessions. Settings has password change, sign out everywhere, and account deletion; changing the email asks for the password.
 - Signup creates a private owned starter board; choosing a public main board is optional.
 - Board creation/deletion, owner/admin checks, confirmation, and predictable post-delete navigation.
 - Explicit API access policies, default denial for undeclared application endpoints, and shared private-read/owner/admin checks. See [Permissions](Permissions).
@@ -31,9 +31,8 @@ Use this page to distinguish an application problem from an unfinished feature. 
 | Insights page | Basic board selection and visit/click totals work; richer charts remain planned. |
 | Link-click analytics | Board link widgets send click events; historical card clicks are preserved. Feed/editor previews do not track clicks. |
 | Remember Me | Checkbox does not alter session storage/lifetime. |
-| Password field in settings | No password-change behavior. |
-| Delete Account inside settings widget | Placeholder. Sign Out works in both settings and the account menu. |
-| Widget enabled flag | Stored, but the current display path does not filter disabled widgets. |
+| Password reset | Not built: there is no email delivery. A signed-in user can change the password in Settings. |
+| Widget enabled flag | Disabled widgets are left out of board pages, but there is no control to disable one yet. |
 | Board visibility | Public/private access is enforced; unlisted is not implemented. |
 | Mobile layout | Large tile spans and compact navigation still need refinement. |
 

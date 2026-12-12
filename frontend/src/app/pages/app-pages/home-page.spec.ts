@@ -8,6 +8,7 @@ import { HomePageComponent } from './home-page';
 import { SiteNavigationComponent } from '../../components/site-navigation/site-navigation';
 import { Router } from '@angular/router';
 import { AuthService } from '../../services/auth.service';
+import { AccountLoadingService } from '../../services/account-loading.service';
 import type { AuthUser } from '../../models/auth';
 import type { BoardThemeId } from '../../themes/board-theme';
 
@@ -58,6 +59,24 @@ describe('Home and shared navigation', () => {
     expect(dialog.open).toBe(false); expect(nav.getAttribute('data-active-panel')).toBe('account');
     element.querySelector<HTMLButtonElement>('button[aria-label="Account"]')!.click(); fixture.detectChanges();
     expect(nav.hasAttribute('data-active-panel')).toBe(false);
+  });
+  it('holds back visitor onboarding and sign-in prompts while a stored session is being confirmed', () => {
+    const checking = TestBed.inject(AccountLoadingService).checkingSession;
+    checking.set(true);
+    const fixture = TestBed.createComponent(HomePageComponent); fixture.detectChanges();
+    const element = fixture.nativeElement as HTMLElement;
+    expect(element.querySelector('.home-intro')).toBeNull();
+    expect(element.querySelector('.visitor-wordmark')).toBeNull();
+    expect(element.querySelector('.home-auth-row')).toBeNull();
+    expect(element.querySelector('.home-settings-button')).toBeNull();
+    expect(element.querySelector('.home-stage')?.classList.contains('is-signed-in')).toBe(true);
+    element.querySelector<HTMLButtonElement>('button[aria-label="Account"]')!.click(); fixture.detectChanges();
+    expect(element.querySelector('.account-link')).toBeNull();
+    // The session turned out to be gone: the visitor page appears after all.
+    checking.set(false); fixture.detectChanges();
+    expect(element.querySelector('.home-intro')).not.toBeNull();
+    expect(element.querySelector('.home-auth-row')).not.toBeNull();
+    expect(element.querySelector('.account-link')?.textContent).toContain('Sign In');
   });
   it('replaces visitor onboarding with the signed-in activity empty state', () => {
     const fixture = TestBed.createComponent(HomePageComponent); fixture.detectChanges();

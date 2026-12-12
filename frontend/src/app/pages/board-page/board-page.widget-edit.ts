@@ -172,8 +172,13 @@ export function getWidgetValidationMessage(draft: WidgetDraft): string {
     return 'Widget title must be at most 255 characters.';
   }
   const url = draft.type === 'embed' ? draft.embedUrl : draft.type === 'link' ? draft.linkUrl : '';
-  if (url.trim() && !normalizeHttpUrl(url)) {
+  const normalized = url.trim() ? normalizeHttpUrl(url) : '';
+  if (normalized === null) {
     return 'Enter a valid HTTP or HTTPS URL.';
+  }
+  // Browsers refuse to frame plain http on an https page, and the server rejects it.
+  if (draft.type === 'embed' && normalized.startsWith('http:')) {
+    return 'Embeds need an https:// URL.';
   }
   return '';
 }

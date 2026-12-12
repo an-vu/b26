@@ -1,4 +1,4 @@
-import { Component, inject } from '@angular/core';
+import { Component, inject, viewChild } from '@angular/core';
 import { AsyncPipe } from '@angular/common';
 import { ActivatedRoute } from '@angular/router';
 import { catchError, map, of, startWith, switchMap } from 'rxjs';
@@ -32,6 +32,7 @@ type ProfileState = { loading: boolean; profile: UserMainBoard | null };
 })
 export class ProfilePageComponent {
   private readonly service = inject(BoardService);
+  private readonly boardPage = viewChild(BoardPageComponent);
   readonly profile$ = inject(ActivatedRoute).paramMap.pipe(
     switchMap(params => this.service.getUserMainBoard(params.get('username') || '').pipe(
       map(profile => ({ loading: false, profile } as ProfileState)),
@@ -39,4 +40,9 @@ export class ProfilePageComponent {
       startWith<ProfileState>({ loading: true, profile: null })
     ))
   );
+
+  /** Owners edit their main board in place here, so leaving asks about unsaved drafts too. */
+  canLeaveBoard(): boolean {
+    return this.boardPage()?.canLeaveBoard() ?? true;
+  }
 }

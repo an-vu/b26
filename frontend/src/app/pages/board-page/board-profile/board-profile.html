@@ -40,7 +40,7 @@
                 {{ isWidgetLoading() ? 'Loading...' : 'Edit' }}
               </button>
             } @else {
-              <button type="button" class="app-button" (click)="save.emit()" [disabled]="isWidgetSaving()">
+              <button type="button" class="app-button" data-board-save (click)="save.emit()" [disabled]="isWidgetSaving()">
                 {{ isWidgetSaving() ? 'Saving...' : 'Save' }}
               </button>
               <button type="button" class="app-button" (click)="cancel.emit()" [disabled]="isWidgetSaving()">Cancel</button>

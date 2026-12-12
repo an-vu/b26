@@ -13,5 +13,7 @@ public record UpdateUserProfileRequest(
     String username,
     @Email(message = "email must be valid")
     @Size(max = 320, message = "email must be at most 320 characters")
-    String email
+    String email,
+    /** Needed only when the email changes. */
+    @Size(max = 200) String currentPassword
 ) {}

@@ -68,6 +68,7 @@
             @if (identitySaveError(); as error) {
             <p class="error" id="board-settings-error" tabindex="-1" role="alert">{{ error }}</p>
             <button class="app-button" type="button" (click)="save.emit()" [disabled]="isIdentitySaving()">Retry saving</button>
+            <button class="app-button" type="button" (click)="discard.emit()" [disabled]="isIdentitySaving()">Discard changes</button>
             }
           </div>
           }

@@ -2,6 +2,7 @@ import { TestBed } from '@angular/core/testing';
 import { Subject } from 'rxjs';
 import { BoardStoreService } from './board-store.service';
 import { UserStoreService } from './user-store.service';
+import { AccountLoadingService } from './account-loading.service';
 import { BoardService } from './board.service';
 import type { Board, UserPreferences, UserProfile } from '../models/board';
 
@@ -56,6 +57,24 @@ describe('Account store request lifetimes', () => {
     profileResponse.next(profile); preferenceResponse.next(preferences); profileSave.next(profile);
     expect(store.profile()).toBeNull();
     expect(store.mainBoardId()).toBe('');
+  });
+
+  it('reports the profile as loading only while its request is in flight', () => {
+    const first = new Subject<UserProfile>();
+    const second = new Subject<UserProfile>();
+    const getMyProfile = vi.fn().mockReturnValueOnce(first).mockReturnValue(second);
+    const store = inject(UserStoreService, { getMyProfile });
+    const loading = TestBed.inject(AccountLoadingService).loadingProfile;
+    expect(loading()).toBe(false);
+    store.refreshMyProfile(); store.refreshMyProfile();
+    expect(loading()).toBe(true);
+    second.error(new Error('offline'));
+    expect(loading()).toBe(false);
+    getMyProfile.mockReturnValue(new Subject<UserProfile>());
+    store.refreshMyProfile();
+    expect(loading()).toBe(true);
+    store.clearProfile();
+    expect(loading()).toBe(false);
   });
 
   it('does not overwrite a newer main-board choice with an earlier preference refresh', () => {

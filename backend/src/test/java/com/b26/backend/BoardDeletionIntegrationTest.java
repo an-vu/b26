@@ -51,6 +51,10 @@ class BoardDeletionIntegrationTest extends ApiIntegrationTestSupport {
         .andReturn().getResponse().getContentAsString());
     String path = API_BOARD + "/" + extra.get("boardUrl").asText();
     mockMvc.perform(delete(path)).andExpect(status().isUnauthorized());
+    // Private: another user gets "not found". Public: they can see it, so they get "forbidden".
+    mockMvc.perform(delete(path).header("Authorization", signup())).andExpect(status().isNotFound());
+    var shown = boardRepository.findById(extra.get("id").asText()).orElseThrow();
+    shown.setVisibility("public"); boardRepository.saveAndFlush(shown);
     mockMvc.perform(delete(path).header("Authorization", signup())).andExpect(status().isForbidden());
     org.junit.jupiter.api.Assertions.assertFalse(widgets.findByBoard_IdOrderBySortOrderAsc(extra.get("id").asText()).isEmpty());
     mockMvc.perform(delete(path).header("Authorization", authAnvu())).andExpect(status().isNoContent());

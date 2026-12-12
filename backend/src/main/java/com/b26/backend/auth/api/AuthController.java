@@ -28,15 +28,14 @@ public class AuthController {
   @PostMapping("/signup")
   @ApiAccess(PUBLIC)
   @ResponseStatus(HttpStatus.CREATED)
-  public AuthSessionResponse signup(@Valid @RequestBody SignupRequest request) {
-    return authService.signup(request);
+  public AuthSessionResponse signup(@Valid @RequestBody SignupRequest request, HttpServletRequest servletRequest) {
+    return authService.signup(request, sourceIp(servletRequest));
   }
 
   @PostMapping("/signin")
   @ApiAccess(PUBLIC)
   public AuthSessionResponse signin(@Valid @RequestBody SigninRequest request, HttpServletRequest servletRequest) {
-    String sourceIp = servletRequest.getRemoteAddr() == null ? "unknown" : servletRequest.getRemoteAddr();
-    return authService.signin(request, sourceIp);
+    return authService.signin(request, sourceIp(servletRequest));
   }
 
   @GetMapping("/me")
@@ -52,5 +51,28 @@ public class AuthController {
       @RequestHeader(name = "Authorization", required = false) String authorizationHeader) {
     // Revocation needs the presented token, not just its user.
     authService.signout(authorizationHeader);
+  }
+
+  @PostMapping("/signout-all")
+  @ApiAccess(AUTHENTICATED)
+  @ResponseStatus(HttpStatus.NO_CONTENT)
+  public void signoutEverywhere(@CurrentUser AppUserEntity user) {
+    authService.signoutEverywhere(user);
+  }
+
+  @PostMapping("/password")
+  @ApiAccess(AUTHENTICATED)
+  @ResponseStatus(HttpStatus.NO_CONTENT)
+  public void changePassword(
+      @CurrentUser AppUserEntity user,
+      @RequestHeader(name = "Authorization", required = false) String authorizationHeader,
+      @Valid @RequestBody ChangePasswordRequest request,
+      HttpServletRequest servletRequest) {
+    authService.changePassword(user, authorizationHeader, request.currentPassword(), request.newPassword(),
+        sourceIp(servletRequest));
+  }
+
+  private static String sourceIp(HttpServletRequest request) {
+    return request.getRemoteAddr() == null ? "unknown" : request.getRemoteAddr();
   }
 }

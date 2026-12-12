@@ -22,9 +22,6 @@ public class ViewEventEntity {
   private Instant occurredAt;
 
   @Column(nullable = false)
-  private String sourceIp;
-
-  @Column(nullable = false)
   private String source;
 
   @Column(nullable = false)
@@ -48,14 +45,6 @@ public class ViewEventEntity {
 
   public void setOccurredAt(Instant occurredAt) {
     this.occurredAt = occurredAt;
-  }
-
-  public String getSourceIp() {
-    return sourceIp;
-  }
-
-  public void setSourceIp(String sourceIp) {
-    this.sourceIp = sourceIp;
   }
 
   public String getSource() {

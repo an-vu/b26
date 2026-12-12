@@ -80,7 +80,7 @@ public class BoardEntity {
   public void setPattern(String value) { pattern = value; }
 
   @Column(nullable = false)
-  private String visibility = "public";
+  private String visibility = "private";
   public String getVisibility() { return visibility; }
   public void setVisibility(String visibility) { this.visibility = visibility; }
 

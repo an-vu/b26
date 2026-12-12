@@ -205,7 +205,9 @@ export class BoardPageComponent {
       target instanceof Element &&
       !target.closest('.widget-editor-flipper')
     ) {
-      this.closeWidgetSettings(true);
+      // Pressing Save commits the whole edit, including the widget whose settings are still open.
+      // Any other outside press cancels that widget's changes, like Escape.
+      this.closeWidgetSettings(!target.closest('[data-board-save]'));
     }
   }
 

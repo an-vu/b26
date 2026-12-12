@@ -17,17 +17,20 @@ class InstagramControllerTest {
     var widgets = mock(WidgetService.class); var profiles = mock(InstagramService.class);
     var calls = new AtomicInteger();
     var images = new InstagramImageCache(Clock.systemUTC(), url -> { calls.incrementAndGet(); return new byte[]{1}; }, 10);
-    var controller = new InstagramController(widgets, profiles, images);
+    var boards = mock(com.b26.backend.board.persistence.BoardRepository.class);
+    var board = new com.b26.backend.board.persistence.BoardEntity(); board.setOwnerUserId("owner");
+    when(boards.findById("board")).thenReturn(java.util.Optional.of(board));
+    var controller = new InstagramController(widgets, profiles, images, boards);
     when(widgets.getWidgetByBoardId("board", 42)).thenReturn(new WidgetDto(42, "link", "", "span-1",
       new ObjectMapper().readTree("{\"url\":\"https://instagram.com/instagram\"}"), true, 0));
-    when(profiles.get("instagram")).thenReturn(new InstagramProfile("ready", 100L,
+    when(profiles.get("instagram", "owner")).thenReturn(new InstagramProfile("ready", 100L,
       List.of(new InstagramProfile.Post("https://instagram.com/p/one", "photo", ""))));
     controller.image("board", 42, 0, "instagram");
     controller.image("board", 42, 0, "instagram");
     assertEquals(1, calls.get());
     when(widgets.getWidgetByBoardId("board", 42)).thenThrow(new ResponseStatusException(HttpStatus.NOT_FOUND));
     assertThrows(ResponseStatusException.class, () -> controller.image("board", 42, 0, "instagram"));
-    verify(profiles, times(2)).get("instagram");
+    verify(profiles, times(2)).get("instagram", "owner");
     assertEquals(1, calls.get());
   }
 }

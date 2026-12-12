@@ -12,6 +12,7 @@ import { AuthService } from '../../services/auth.service';
 import { UserStoreService } from '../../services/user-store.service';
 import { BoardStoreService } from '../../services/board-store.service';
 import { SiteThemeService } from '../../services/site-theme.service';
+import { AccountLoadingService } from '../../services/account-loading.service';
 import { UserSearchComponent } from '../user-search/user-search';
 import { AboutPanelComponent } from '../about-panel/about-panel';
 import { getApiErrorMessage } from '../../utils/api-error.util';
@@ -37,6 +38,8 @@ export class SiteNavigationComponent {
   private readonly router = inject(Router);
   private readonly destroyRef = inject(DestroyRef);
   private readonly authUser = toSignal(this.auth.user$, { initialValue: null });
+  /** While a stored session is still being confirmed, the Account panel does not offer Sign In. */
+  readonly restoring = inject(AccountLoadingService).pending;
   readonly user = computed(() => this.authUser() ? this.users.profile() ?? this.authUser() : null);
   /** One keyed item: Safari can retain an old backdrop, so the footer glass is rebuilt when the canvas changes. */
   readonly footerBackdrop = computed(() => [{ id: `${this.theme.themeId()}:${this.theme.colorMode()}:${this.theme.background()}` }]);

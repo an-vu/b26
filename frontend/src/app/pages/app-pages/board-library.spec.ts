@@ -7,6 +7,7 @@ import { BoardLibraryComponent } from './board-library';
 import { BoardService } from '../../services/board.service';
 import { BoardStoreService } from '../../services/board-store.service';
 import { UserStoreService } from '../../services/user-store.service';
+import { AccountLoadingService } from '../../services/account-loading.service';
 import { Board, UserProfile } from '../../models/board';
 
 const board: Board = { id: 'a', boardUrl: 'first', boardName: 'First', name: '', headline: '', version: 3, visibility: 'private' };
@@ -28,6 +29,20 @@ function setup(mainId = '') {
   const setProfile = (next: UserProfile | null) => { profile.set(next); TestBed.tick(); };
   return {service, profile, setProfile, fixture};
 }
+describe('Board library while the account loads', () => {
+  it('shows loading instead of the sign-in prompt until the account is known', () => {
+    const {setProfile, fixture} = setup();
+    const loading = TestBed.inject(AccountLoadingService);
+    loading.checkingSession.set(true);
+    setProfile(null); fixture.detectChanges();
+    expect(fixture.nativeElement.textContent).toContain('Loading boards…');
+    expect(fixture.nativeElement.textContent).not.toContain('Sign in to manage your boards.');
+    loading.checkingSession.set(false); loading.loadingProfile.set(true); fixture.detectChanges();
+    expect(fixture.nativeElement.textContent).not.toContain('Sign in to manage your boards.');
+    loading.loadingProfile.set(false); fixture.detectChanges();
+    expect(fixture.nativeElement.textContent).toContain('Sign in to manage your boards.');
+  });
+});
 describe('Board visibility and public main selection', () => {
   it('refreshes owner-qualified board links after the account username changes', () => {
     const {service, profile, setProfile, fixture} = setup();

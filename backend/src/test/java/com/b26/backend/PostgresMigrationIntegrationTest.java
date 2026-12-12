@@ -19,6 +19,33 @@ class PostgresMigrationIntegrationTest {
     verifyMigrations(true);
   }
 
+  @Test
+  void retiredSystemBoardStaysPublicWhileItIsAMainBoard() throws Exception {
+    String url = System.getenv("POSTGRES_TEST_URL");
+    String user = System.getenv().getOrDefault("POSTGRES_TEST_USER", "postgres");
+    String password = System.getenv().getOrDefault("POSTGRES_TEST_PASSWORD", "postgres");
+    String schema = "b26_test_" + UUID.randomUUID().toString().replace("-", "");
+    try (var connection = DriverManager.getConnection(url, user, password);
+         var statement = connection.createStatement()) {
+      try {
+        Flyway.configure().dataSource(url, user, password).schemas(schema).defaultSchema(schema)
+            .target("42").load().migrate();
+        statement.execute("set search_path to " + schema);
+        statement.executeUpdate("update user_preferences set main_board_id = 'settings' where user_id = 'anvu'");
+        Flyway.configure().dataSource(url, user, password).schemas(schema).defaultSchema(schema).load().migrate();
+        try (var rows = statement.executeQuery("select id, visibility from boards "
+            + "where id in ('home', 'insights', 'settings', 'signin') order by id")) {
+          var expected = java.util.Map.of("home", "private", "insights", "private", "settings", "public", "signin", "private");
+          int count = 0;
+          while (rows.next()) { assertEquals(expected.get(rows.getString(1)), rows.getString(2), rows.getString(1)); count++; }
+          assertEquals(expected.size(), count);
+        }
+      } finally {
+        statement.execute("drop schema if exists " + schema + " cascade");
+      }
+    }
+  }
+
   private void verifyMigrations(boolean historical) throws Exception {
     String url = System.getenv("POSTGRES_TEST_URL");
     String user = System.getenv().getOrDefault("POSTGRES_TEST_USER", "postgres");
@@ -178,6 +205,23 @@ class PostgresMigrationIntegrationTest {
         }
         try (var rows = statement.executeQuery("select visibility from boards where id = 'default'")) {
           rows.next(); assertEquals("public", rows.getString(1));
+        }
+        // V44: stored visitor addresses are erased and no longer required.
+        try (var rows = statement.executeQuery("select count(*), count(source_ip) from click_events")) {
+          rows.next(); assertEquals(1, rows.getInt(1)); assertEquals(0, rows.getInt(2));
+        }
+        statement.executeUpdate("insert into view_events (board_id, occurred_at, source, device_type) values ('default', now(), 'direct', 'desktop')");
+        // V45: per-owner Instagram budget.
+        statement.executeUpdate("insert into instagram_owner_fetch_budget (fetch_day, owner_user_id, requests) values (current_date, 'anvu', 1)");
+        org.junit.jupiter.api.Assertions.assertThrows(java.sql.SQLException.class,
+            () -> statement.executeUpdate("insert into instagram_owner_fetch_budget (fetch_day, owner_user_id, requests) values (current_date, 'anvu', 1)"));
+        // V43: the retired system boards leave the public list; ordinary boards keep their visibility.
+        try (var rows = statement.executeQuery("select count(*) from boards "
+            + "where id in ('home', 'insights', 'settings', 'signin') and visibility = 'private'")) {
+          rows.next(); assertEquals(4, rows.getInt(1));
+        }
+        try (var rows = statement.executeQuery("select count(*) from boards where id like 'theme-%' and visibility = 'public'")) {
+          rows.next(); assertEquals(6, rows.getInt(1));
         }
         statement.executeUpdate("update boards set visibility = 'private' where id = 'default'");
         org.junit.jupiter.api.Assertions.assertThrows(java.sql.SQLException.class,

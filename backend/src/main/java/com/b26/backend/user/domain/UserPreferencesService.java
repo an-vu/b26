@@ -92,7 +92,7 @@ public class UserPreferencesService {
         .orElseThrow(() -> NotFoundException.user(username));
     String mainId = userPreferenceRepository.findById(user.getId()).map(UserPreferenceEntity::getMainBoardId).orElse(null);
     BoardEntity board = resolveUserMainBoard(user.getId(), mainId);
-    return new UserMainBoardDto(user.getId(), user.getUsername(), board == null ? "" : board.getId(), board == null ? "" : board.getBoardUrl(), user.getDisplayName());
+    return new UserMainBoardDto(user.getUsername(), board == null ? "" : board.getId(), board == null ? "" : board.getBoardUrl(), user.getDisplayName());
   }
 
   private static UserPreferencesDto toDto(AppUserEntity user, BoardEntity board) {

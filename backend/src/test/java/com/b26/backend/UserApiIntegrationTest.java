@@ -138,11 +138,38 @@ class UserApiIntegrationTest extends ApiIntegrationTestSupport {
     mockMvc.perform(authJson(patch(API_USERS_ME), profile.formatted("\"EMAIL-OWNER@local\"")))
         .andExpect(status().isConflict())
         .andExpect(jsonPath("$.message").value("email already in use"));
-    mockMvc.perform(authJson(patch(API_USERS_ME), profile.formatted("\"An.Vu@Example.com\"")))
-        .andExpect(status().isOk())
-        .andExpect(jsonPath("$.email").value("an.vu@example.com"));
-    mockMvc.perform(authJson(patch(API_USERS_ME), profile.formatted("\"anvu@local\"")))
-        .andExpect(status().isOk());
+    // Changing the sign-in email needs the account password; the same email in other letter case does not.
+    var anvu = appUserRepository.findById("anvu").orElseThrow();
+    anvu.setPasswordHash(new org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder(4).encode("admin-password-123"));
+    appUserRepository.saveAndFlush(anvu);
+    try {
+      mockMvc.perform(authJson(patch(API_USERS_ME), profile.formatted("\"ANVU@local\""))).andExpect(status().isOk());
+      String withPassword = "{\"displayName\":\"An Vu\",\"username\":\"anvu\",\"email\":%s,\"currentPassword\":%s}";
+      mockMvc.perform(authJson(patch(API_USERS_ME), profile.formatted("\"An.Vu@Example.com\"")))
+          .andExpect(status().isBadRequest())
+          .andExpect(jsonPath("$.errors[0].field").value("currentPassword"))
+          .andExpect(jsonPath("$.errors[0].message").value("Current password is incorrect"));
+      mockMvc.perform(authJson(patch(API_USERS_ME), withPassword.formatted("\"An.Vu@Example.com\"", "\"wrong-password-123\"")))
+          .andExpect(status().isBadRequest());
+      org.junit.jupiter.api.Assertions.assertEquals("anvu@local", appUserRepository.findById("anvu").orElseThrow().getEmail());
+
+      String elsewhere = authAnvu();
+      String here = authAnvu();
+      mockMvc.perform(patch(API_USERS_ME).header(AUTHORIZATION_HEADER, here).contentType(MediaType.APPLICATION_JSON)
+              .content(withPassword.formatted("\"An.Vu@Example.com\"", "\"admin-password-123\"")))
+          .andExpect(status().isOk())
+          .andExpect(jsonPath("$.email").value("an.vu@example.com"));
+      // Every other session of the account is signed out; the one that made the change stays.
+      mockMvc.perform(get(API_USERS_ME).header(AUTHORIZATION_HEADER, elsewhere)).andExpect(status().isUnauthorized());
+      mockMvc.perform(get(API_USERS_ME).header(AUTHORIZATION_HEADER, here)).andExpect(status().isOk());
+      mockMvc.perform(patch(API_USERS_ME).header(AUTHORIZATION_HEADER, here).contentType(MediaType.APPLICATION_JSON)
+              .content(withPassword.formatted("\"anvu@local\"", "\"admin-password-123\"")))
+          .andExpect(status().isOk());
+    } finally {
+      anvu = appUserRepository.findById("anvu").orElseThrow();
+      anvu.setPasswordHash(null);
+      appUserRepository.saveAndFlush(anvu);
+    }
   }
 
   @Test
@@ -172,7 +199,7 @@ class UserApiIntegrationTest extends ApiIntegrationTestSupport {
     mockMvc
         .perform(get("/api/users/anvu/main-board"))
         .andExpect(status().isOk())
-        .andExpect(jsonPath("$.userId").value("anvu"))
+        .andExpect(jsonPath("$.userId").doesNotExist())
         .andExpect(jsonPath("$.username").value("anvu"))
         .andExpect(jsonPath("$.mainBoardId").isNotEmpty())
         .andExpect(jsonPath("$.mainBoardUrl").isNotEmpty());

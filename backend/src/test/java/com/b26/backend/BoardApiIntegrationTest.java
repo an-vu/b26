@@ -98,6 +98,20 @@ class BoardApiIntegrationTest extends ApiIntegrationTestSupport {
   }
 
   @Test
+  void anAccountCanHoldAtMostFiftyBoards() throws Exception {
+    String token = issueAuthTokenForUser("board-collector");
+    for (int i = 0; i < 50; i++) {
+      mockMvc.perform(post(API_BOARD).header(AUTHORIZATION_HEADER, token)).andExpect(status().isOk());
+    }
+    mockMvc.perform(post(API_BOARD).header(AUTHORIZATION_HEADER, token)).andExpect(status().isBadRequest())
+        .andExpect(jsonPath("$.errors[0].message").value("You can have at most 50 boards. Delete one to add another."));
+    org.junit.jupiter.api.Assertions.assertEquals(50, boardRepository.countByOwnerUserId("board-collector"));
+    // Other accounts are unaffected.
+    mockMvc.perform(post(API_BOARD).header(AUTHORIZATION_HEADER, issueAuthTokenForUser("board-newcomer")))
+        .andExpect(status().isOk());
+  }
+
+  @Test
   void getMyBoards_ordersMainBoardFirst_thenByUpdatedAtDesc() throws Exception {
     String authHeader = authAnvu();
 

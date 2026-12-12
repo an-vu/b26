@@ -170,6 +170,29 @@ describe('Board permissions across navigation and sessions', () => {
     expect(store.settings.savedName()).toBe('Renamed');
   });
 
+  it('edits and deletes under the new URL after a rename on the main-board view', () => {
+    const { store, fixture, service } = setup(true);
+    vi.spyOn(TestBed.inject(Router), 'navigateByUrl').mockResolvedValue(true);
+    const renamed = { ...board, boardUrl: 'renamed', version: 2 };
+    service.updateBoardIdentity.mockReturnValue(of(renamed));
+    service.getEditor.mockReturnValue(of<BoardEdit>({ board: renamed, widgets: [] }));
+    store.settings.slug.set('renamed');
+    store.saveSettings();
+    expect(service.updateBoardIdentity).toHaveBeenCalledWith('one', expect.objectContaining({ boardUrl: 'renamed' }));
+    // The page still shows the board it loaded, with the old URL.
+    expect(store.page()).toMatchObject({ status: 'ready', board: { boardUrl: 'one' } });
+    service.getEditor.mockClear();
+    fixture.detectChanges();
+    const buttons = () => Array.from(fixture.nativeElement.querySelectorAll('button')) as HTMLButtonElement[];
+    buttons().find(button => button.textContent?.trim() === 'Edit')!.click();
+    expect(service.getEditor).toHaveBeenCalledExactlyOnceWith('renamed');
+    expect(store.editing()).toBe(true);
+    store.cancelEdit();
+    store.openSettings(); fixture.detectChanges();
+    fixture.nativeElement.querySelector('button[aria-label="Delete board"]').click();
+    expect(store.pendingDelete()?.boardUrl).toBe('renamed');
+  });
+
   it.each(['delete', 'main'])('ignores a pending %s result after the account changes', action => {
     const { store, service, user$ } = setup();
     const response = new Subject<any>();

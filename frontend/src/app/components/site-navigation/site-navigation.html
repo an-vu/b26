@@ -54,6 +54,8 @@
             @if (error()) {
               <p class="account-menu-error" role="alert">{{ error() }}</p>
             }
+            } @else if (restoring()) {
+              <p role="status">Loading account…</p>
             } @else {
               <a class="account-link" routerLink="/signin" (click)="closeAccount()">Sign In</a>
             }

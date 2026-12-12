@@ -22,4 +22,6 @@ public interface AppUserRepository extends JpaRepository<AppUserEntity, String> 
   boolean existsByEmailIgnoreCase(String email);
 
   boolean existsByEmailIgnoreCaseAndIdNot(String email, String id);
+
+  long countByRole(String role);
 }

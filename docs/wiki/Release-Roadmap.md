@@ -1,6 +1,6 @@
 # Release roadmap
 
-**Current release: 1.6.5.** A small follow-up to 1.6.4: correct local setup links, explicit TypeScript source roots for newer editors, and a checker for the Obsidian project map. 1.6.4 and migrations V40–V42 are deployed. About remains Version 26.1; hosted deployment status is tracked separately in [Deployment](Deployment).
+**Current release: 1.6.6.** A security and bug-fix release; see [1.6.6 scope](#166-scope) below. Migrations V43–V45 run when this release's backend first starts; V44 erases stored visitor addresses and cannot be undone. 1.6.4 and migrations V40–V42 are deployed. About remains Version 26.1; hosted deployment status is tracked separately in [Deployment](Deployment).
 
 | Version | Scope | Status |
 | --- | --- | --- |
@@ -27,7 +27,8 @@
 | 1.6.2 | Instagram follower/posts integration and visitor homepage | Committed as `e293ea9` |
 | 1.6.3 | Board/editor consolidation, rendering and cache optimization, and Safari measurements | Committed as `45e471d` |
 | 1.6.4 | Simplification pass, Stars and Lava rebuilds, per-board themes, and theme id rename | Committed as `ef8d1fd`; deployed |
-| 1.6.5 | Local setup links, TypeScript editor config, and project map checker | Committed |
+| 1.6.5 | Local setup links, TypeScript editor config, and project map checker | Committed as `4e03f38` |
+| 1.6.6 | Security hardening (system boards, embeds, Content-Security-Policy, rate limits, account security, stored addresses) and the "fix first" bug list | Committed |
 | 1.7.0 | Widget library expansion I | Later |
 | 1.8.0 | Widget library expansion II | Later |
 | 1.9.0 | Insights I | Later |
@@ -44,6 +45,29 @@ See [Pages and editing](Pages-and-Editing), [API reference](API-Reference), [ver
 ## 1.2.1 documentation notes
 
 README, wiki, and Obsidian tracking now reflect the URL implementation and one-command Docker preview. Existing wiki page names remain so bookmarks work. Search and appearance persistence have since been implemented; 1.6.0 completes the current access rules, while richer insights remain planned.
+
+## 1.6.6 scope
+
+**Security**
+
+- Migration V43 makes the four retired system boards (Home, Insights, Settings, Sign In) private. Their rows, widgets, and events are kept, and a board that is someone's main board is left public.
+- The retired `user-settings`, `admin-settings`, `signin`, and `signup` widget types cannot be added to a board; widgets already saved with them still save and can be removed.
+- Embed widgets load in a sandboxed frame that cannot navigate the tab, open dialogs, or start downloads, send only the site origin as referrer, and carry a title. New embed URLs must be `https://`.
+- The site sends a Content-Security-Policy, `nosniff`, and a referrer policy from `frontend/vercel.json`; see [Deployment](Deployment).
+- Failed sign-ins are limited per email and address together, so guesses from elsewhere no longer lock the owner out. Sign-up is limited to 10 attempts per address per hour.
+- Changing the sign-in email needs the current password and signs out other sessions. Settings gains password change, sign out everywhere, and account deletion. Password reset by email is not built.
+- Visits are counted once per address and board per 30 minutes. Visitor addresses are no longer stored, and V44 erases the stored ones.
+- One board owner can use at most 8 of the 20 daily Instagram fetches (V45).
+- An account holds at most 50 boards and a board at most 100 widgets. Disabled widgets are not sent to board pages. The public main-board lookup no longer returns the internal user id. A write to a private board by someone who cannot manage it answers 404. New board objects are private unless made public. The backend container runs as an unprivileged user.
+
+**Fixes**
+
+- Leaving `/username` with unsaved edits asks first; Edit and Delete keep working after a board URL rename there.
+- Pressing Save with a widget's settings open keeps that widget's edits. A failed Board Settings save offers Discard changes.
+- Account settings no longer revert text typed during an autosave, and their fields are no longer squeezed into a narrow column on wide screens.
+- Sign-out always ends the session in the browser. A hard reload no longer flashes the signed-out view, and a failed session check is retried.
+- Sign-in opens the main board, or the most recently updated own board when there is none.
+- Stars reacts to level, light/dark, and theme changes after it has loaded.
 
 ## 1.6.0 scope
 

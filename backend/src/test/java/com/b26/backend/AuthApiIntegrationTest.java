@@ -86,6 +86,137 @@ class AuthApiIntegrationTest extends ApiIntegrationTestSupport {
   }
 
   @Test
+  void wrongGuessesFromAnotherAddressDoNotLockTheOwnerOut() throws Exception {
+    String email = signup();
+    for (int i = 0; i < 6; i++) {
+      mockMvc.perform(signin(email, "wrong-password-123").with(request -> {
+        request.setRemoteAddr("198.51.100.66");
+        return request;
+      })).andExpect(i < 5 ? status().isUnauthorized() : status().isTooManyRequests());
+    }
+    mockMvc.perform(signin(email, "test-password-123")).andExpect(status().isOk());
+  }
+
+  @Test
+  void signupAttemptsAreLimitedPerAddress() throws Exception {
+    for (int i = 0; i < 11; i++) {
+      String body = objectMapper.writeValueAsString(java.util.Map.of(
+          "email", "flood-" + UUID.randomUUID() + "@example.com", "password", "test-password-123"));
+      mockMvc.perform(post("/api/auth/signup").contentType(MediaType.APPLICATION_JSON).content(body)
+          .with(request -> { request.setRemoteAddr("198.51.100.77"); return request; }))
+          .andExpect(i < 10 ? status().isCreated() : status().isTooManyRequests());
+    }
+    // Other addresses are unaffected.
+    signup();
+  }
+
+  @Test
+  void passwordChangeNeedsTheCurrentPasswordAndSignsOutOtherSessions() throws Exception {
+    String email = signup();
+    String here = session(email, "test-password-123");
+    String elsewhere = session(email, "test-password-123");
+    String change = "{\"currentPassword\":%s,\"newPassword\":%s}";
+    mockMvc.perform(post("/api/auth/password").contentType(MediaType.APPLICATION_JSON)
+        .content(change.formatted("\"test-password-123\"", "\"new-password-456\""))).andExpect(status().isUnauthorized());
+    mockMvc.perform(post("/api/auth/password").header(AUTHORIZATION_HEADER, here).contentType(MediaType.APPLICATION_JSON)
+        .content(change.formatted("\"wrong-password-123\"", "\"new-password-456\""))).andExpect(status().isBadRequest())
+        .andExpect(jsonPath("$.errors[0].message").value("Current password is incorrect"));
+    // Too short, and 25 three-byte characters: over bcrypt's 72 bytes although under 72 characters.
+    for (String weak : new String[]{"short", "\u4e2d".repeat(25)}) {
+      mockMvc.perform(post("/api/auth/password").header(AUTHORIZATION_HEADER, here).contentType(MediaType.APPLICATION_JSON)
+          .content(objectMapper.writeValueAsString(java.util.Map.of("currentPassword", "test-password-123", "newPassword", weak))))
+          .andExpect(status().isBadRequest())
+          .andExpect(jsonPath("$.errors[0].field").value("newPassword"));
+    }
+    mockMvc.perform(get("/api/auth/me").header(AUTHORIZATION_HEADER, elsewhere)).andExpect(status().isOk());
+
+    mockMvc.perform(post("/api/auth/password").header(AUTHORIZATION_HEADER, here).contentType(MediaType.APPLICATION_JSON)
+        .content(change.formatted("\"test-password-123\"", "\"new-password-456\""))).andExpect(status().isNoContent());
+    mockMvc.perform(get("/api/auth/me").header(AUTHORIZATION_HEADER, here)).andExpect(status().isOk());
+    mockMvc.perform(get("/api/auth/me").header(AUTHORIZATION_HEADER, elsewhere)).andExpect(status().isUnauthorized());
+    mockMvc.perform(signin(email, "test-password-123")).andExpect(status().isUnauthorized());
+    mockMvc.perform(signin(email, "new-password-456")).andExpect(status().isOk());
+  }
+
+  @Test
+  void signOutEverywhereEndsEverySessionOfTheAccountOnly() throws Exception {
+    String email = signup();
+    String here = session(email, "test-password-123");
+    String elsewhere = session(email, "test-password-123");
+    String someoneElse = session(signup(), "test-password-123");
+    mockMvc.perform(post("/api/auth/signout-all")).andExpect(status().isUnauthorized());
+    mockMvc.perform(post("/api/auth/signout-all").header(AUTHORIZATION_HEADER, here)).andExpect(status().isNoContent());
+    mockMvc.perform(get("/api/auth/me").header(AUTHORIZATION_HEADER, here)).andExpect(status().isUnauthorized());
+    mockMvc.perform(get("/api/auth/me").header(AUTHORIZATION_HEADER, elsewhere)).andExpect(status().isUnauthorized());
+    mockMvc.perform(get("/api/auth/me").header(AUTHORIZATION_HEADER, someoneElse)).andExpect(status().isOk());
+  }
+
+  @Test
+  void deletingAnAccountNeedsThePasswordAndRemovesEverythingItOwns() throws Exception {
+    String email = signup();
+    String token = session(email, "test-password-123");
+    String bystander = session(signup(), "test-password-123");
+    String userId = appUserRepository.findByEmailIgnoreCase(email).orElseThrow().getId();
+    mockMvc.perform(post(API_BOARD).header(AUTHORIZATION_HEADER, token)).andExpect(status().isOk());
+    var boards = boardRepository.findByOwnerUserIdOrderByUpdatedAtDescBoardNameAsc(userId);
+    assertEquals(2, boards.size());
+    String boardId = boards.get(0).getId();
+    createLink(boardId);
+    mockMvc.perform(post("/api/insights/view").header(AUTHORIZATION_HEADER, token).contentType(MediaType.APPLICATION_JSON)
+        .content("{\"boardId\":\"" + boardId + "\",\"source\":\"direct\"}")).andExpect(status().isNoContent());
+    assertEquals(1, viewEventRepository.count());
+    long boardsBefore = boardRepository.count(), usersBefore = appUserRepository.count();
+
+    mockMvc.perform(post("/api/users/me/delete").contentType(MediaType.APPLICATION_JSON).content("{}"))
+        .andExpect(status().isUnauthorized());
+    for (String wrong : new String[]{"{}", "{\"currentPassword\":\"wrong-password-123\"}"}) {
+      mockMvc.perform(post("/api/users/me/delete").header(AUTHORIZATION_HEADER, token)
+          .contentType(MediaType.APPLICATION_JSON).content(wrong)).andExpect(status().isBadRequest())
+          .andExpect(jsonPath("$.errors[0].message").value("Current password is incorrect"));
+    }
+    assertEquals(usersBefore, appUserRepository.count());
+
+    mockMvc.perform(post("/api/users/me/delete").header(AUTHORIZATION_HEADER, token)
+        .contentType(MediaType.APPLICATION_JSON).content("{\"currentPassword\":\"test-password-123\"}"))
+        .andExpect(status().isNoContent());
+    assertFalse(appUserRepository.findById(userId).isPresent());
+    assertEquals(usersBefore - 1, appUserRepository.count());
+    assertEquals(boardsBefore - 2, boardRepository.count());
+    assertEquals(0, boardRepository.findByOwnerUserIdOrderByUpdatedAtDescBoardNameAsc(userId).size());
+    assertEquals(0, widgetRepository.findAll().stream().filter(widget -> widget.getBoard().getId().equals(boardId)).count());
+    assertEquals(0, viewEventRepository.count());
+    assertEquals(0, authSessionRepository.findAll().stream().filter(s -> s.getUserId().equals(userId)).count());
+    mockMvc.perform(get("/api/auth/me").header(AUTHORIZATION_HEADER, token)).andExpect(status().isUnauthorized());
+    mockMvc.perform(signin(email, "test-password-123")).andExpect(status().isUnauthorized());
+    // Nobody else is touched.
+    mockMvc.perform(get("/api/auth/me").header(AUTHORIZATION_HEADER, bystander)).andExpect(status().isOk());
+    mockMvc.perform(get(API_BOARD_DEFAULT)).andExpect(status().isOk());
+  }
+
+  @Test
+  void theLastAdminAccountCannotBeDeleted() throws Exception {
+    var anvu = appUserRepository.findById("anvu").orElseThrow();
+    anvu.setPasswordHash(new org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder(4).encode("admin-password-123"));
+    appUserRepository.saveAndFlush(anvu);
+    try {
+      assertEquals(1, appUserRepository.countByRole("ADMIN"));
+      mockMvc.perform(authJson(post("/api/users/me/delete"), "{\"currentPassword\":\"admin-password-123\"}"))
+          .andExpect(status().isBadRequest())
+          .andExpect(jsonPath("$.errors[0].message").value("The last admin account cannot be deleted."));
+      assertEquals(true, appUserRepository.findById("anvu").isPresent());
+    } finally {
+      anvu = appUserRepository.findById("anvu").orElseThrow();
+      anvu.setPasswordHash(null);
+      appUserRepository.saveAndFlush(anvu);
+    }
+  }
+
+  private String session(String email, String password) throws Exception {
+    var result = mockMvc.perform(signin(email, password)).andExpect(status().isOk()).andReturn();
+    return "Bearer " + objectMapper.readTree(result.getResponse().getContentAsString()).get("accessToken").asText();
+  }
+
+  @Test
   void repeatedFailedSigninsAreThrottledPerAddress() throws Exception {
     String email = signup();
     for (int i = 0; i < 20; i++) {

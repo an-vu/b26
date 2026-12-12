@@ -1,74 +1,52 @@
 package com.b26.backend.auth.domain;
 
+import com.b26.backend.common.limit.FixedWindowCounter;
 import java.time.Clock;
 import java.time.Duration;
-import java.time.Instant;
-import java.util.LinkedHashMap;
-import java.util.Map;
 import org.springframework.stereotype.Component;
 
 /**
- * Bounded, per-instance throttle for failed sign-ins, keyed by normalized email and client IP.
- * Each key gets a fixed window starting at its first failure. When full, new keys go untracked
- * rather than evicting keys that are already being throttled.
+ * Throttle for failed password checks, per instance. The tight limit is per email and address
+ * together, so wrong guesses from one place cannot lock the real owner out from another. A higher
+ * limit per email across all addresses still slows guessing spread over many addresses.
  */
 @Component
 public class SigninAttemptGuard {
-  static final int MAX_EMAIL_FAILURES = 5;
+  static final int MAX_PAIR_FAILURES = 5;
   static final int MAX_IP_FAILURES = 20;
-  private static final Duration WINDOW = Duration.ofMinutes(15);
-  private record Failures(int count, Instant since) {}
-  private final Map<String, Failures> failures = new LinkedHashMap<>();
-  private final Clock clock;
-  private final int capacity;
+  static final int MAX_EMAIL_FAILURES = 50;
+  private final FixedWindowCounter failures;
 
   public SigninAttemptGuard() {
-    this(Clock.systemUTC(), 10_000);
+    this(Clock.systemUTC(), 30_000);
   }
 
   SigninAttemptGuard(Clock clock, int capacity) {
-    if (capacity < 1) throw new IllegalArgumentException("capacity must be positive");
-    this.clock = clock;
-    this.capacity = capacity;
+    this.failures = new FixedWindowCounter(clock, Duration.ofMinutes(15), capacity);
   }
 
   public synchronized boolean isBlocked(String email, String ip) {
-    purgeExpired();
-    return count("email:" + email) >= MAX_EMAIL_FAILURES || count("ip:" + ip) >= MAX_IP_FAILURES;
+    return failures.count(pair(email, ip)) >= MAX_PAIR_FAILURES
+        || failures.count("ip:" + ip) >= MAX_IP_FAILURES
+        || failures.count("email:" + email) >= MAX_EMAIL_FAILURES;
   }
 
   public synchronized void recordFailure(String email, String ip) {
-    purgeExpired();
-    increment("email:" + email);
-    increment("ip:" + ip);
+    failures.increment(pair(email, ip));
+    failures.increment("ip:" + ip);
+    failures.increment("email:" + email);
   }
 
-  public synchronized void recordSuccess(String email) {
-    failures.remove("email:" + email);
+  /** A correct password clears only this address's count for the email, never the wider limits. */
+  public synchronized void recordSuccess(String email, String ip) {
+    failures.remove(pair(email, ip));
   }
 
   public synchronized void clear() {
     failures.clear();
   }
 
-  private int count(String key) {
-    Failures entry = failures.get(key);
-    return entry == null ? 0 : entry.count();
-  }
-
-  private void increment(String key) {
-    Failures entry = failures.get(key);
-    if (entry == null && failures.size() >= capacity) return;
-    // Re-putting an existing key keeps its insertion position, so the map stays ordered by window start.
-    failures.put(key, entry == null ? new Failures(1, clock.instant()) : new Failures(entry.count() + 1, entry.since()));
-  }
-
-  private void purgeExpired() {
-    Instant now = clock.instant();
-    var iterator = failures.values().iterator();
-    while (iterator.hasNext()) {
-      if (iterator.next().since().plus(WINDOW).isAfter(now)) break;
-      iterator.remove();
-    }
+  private static String pair(String email, String ip) {
+    return "pair:" + ip + "|" + email;
   }
 }

@@ -161,9 +161,9 @@
           [isSettingMainBoard]="store.settingMainBoard()"
           [hasUnsavedChanges]="store.hasUnsavedChanges()"
           [isDeletingBoard]="store.deletingBoard()"
-          (toggle)="toggleBoardIdentityMenu()" (save)="saveSettings()" (reset)="resetAppearance()"
+          (toggle)="toggleBoardIdentityMenu()" (save)="saveSettings()" (discard)="store.cancelSettings()" (reset)="resetAppearance()"
           (appearancePreview)="settings.applyAppearance($event)" (appearanceChange)="changeAppearance($event)" (switchBoard)="switchToBoard($event)"
-          (deleteBoard)="store.requestBoardDelete(state.board.boardUrl)" (setMain)="store.setMainBoard($event)"
+          (deleteBoard)="store.requestBoardDelete(settings.savedSlug() || state.board.boardUrl)" (setMain)="store.setMainBoard($event)"
           (toggleSwitcher)="store.toggleSwitcher()" (confirmDelete)="store.confirmBoardDelete()" (dismiss)="dismissBoardSettings($event)" />
       }
     </app-site-navigation>

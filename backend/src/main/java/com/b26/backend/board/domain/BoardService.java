@@ -28,6 +28,8 @@ import org.springframework.transaction.annotation.Transactional;
 
 @Service
 public class BoardService {
+  static final int MAX_BOARDS_PER_USER = 50;
+
   private final BoardRepository boardRepository;
   private final UserPreferenceRepository userPreferenceRepository;
   private final WidgetService widgetService;
@@ -126,6 +128,12 @@ public class BoardService {
 
   @Transactional
   public BoardDto createBoardForOwner(AppUserEntity user) {
+    // Lock the owner so two simultaneous requests cannot both pass the limit.
+    appUserRepository.lockById(user.getId()).orElseThrow(() -> NotFoundException.user(user.getId()));
+    if (boardRepository.countByOwnerUserId(user.getId()) >= MAX_BOARDS_PER_USER) {
+      throw new BadRequestException("board",
+          "You can have at most " + MAX_BOARDS_PER_USER + " boards. Delete one to add another.");
+    }
     BoardEntity board = newBoard(user);
     board.setBoardName("Board #" + (boardRepository.countByOwnerUserId(user.getId()) + 1));
     board.setName("Title");

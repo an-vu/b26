@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   buildWidgetPayload,
+  getWidgetValidationMessage,
   hasDraftChanged,
   toWidgetDraft,
   withWidgetType,
@@ -26,6 +27,17 @@ describe('Widget drafts', () => {
     const reverted = withWidgetType(withWidgetType(original, 'map', original), 'link', original);
     expect(hasDraftChanged(reverted, originals)).toBe(false);
     expect(buildWidgetPayload(reverted).config).toEqual(config);
+  });
+
+  it('requires https for embeds while links may still use http', () => {
+    const embed = { ...toWidgetDraft({ ...widget, type: 'embed', config: {} }), embedUrl: 'http://example.com/player' };
+    expect(getWidgetValidationMessage(embed)).toBe('Embeds need an https:// URL.');
+    expect(getWidgetValidationMessage({ ...embed, embedUrl: 'HTTP://Example.com' })).toBe('Embeds need an https:// URL.');
+    expect(getWidgetValidationMessage({ ...embed, embedUrl: 'https://example.com/player' })).toBe('');
+    expect(getWidgetValidationMessage({ ...embed, embedUrl: 'example.com/player' })).toBe('');
+    expect(getWidgetValidationMessage({ ...embed, embedUrl: '  ' })).toBe('');
+    expect(getWidgetValidationMessage({ ...embed, embedUrl: 'javascript:alert(1)' })).toBe('Enter a valid HTTP or HTTPS URL.');
+    expect(getWidgetValidationMessage({ ...toWidgetDraft(widget), linkUrl: 'http://example.com/' })).toBe('');
   });
 
   it('counts a config-only difference as a change', () => {

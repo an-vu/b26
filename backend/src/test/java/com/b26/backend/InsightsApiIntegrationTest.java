@@ -82,12 +82,15 @@ class InsightsApiIntegrationTest extends ApiIntegrationTestSupport {
   }
 
   @Test
-  void forwardedClientAddressIsRecordedBehindTheProxy() throws Exception {
-    mockMvc.perform(post("/api/insights/view").contentType(org.springframework.http.MediaType.APPLICATION_JSON)
-            .header("X-Forwarded-For", "203.0.113.7, 10.0.0.2").content(DEFAULT_VIEW_PAYLOAD))
-        .andExpect(status().isNoContent());
-    org.junit.jupiter.api.Assertions.assertEquals("203.0.113.7",
-        viewEventRepository.findAll().get(0).getSourceIp());
+  void repeatViewsFromOneForwardedAddressCountOnce() throws Exception {
+    // Same client behind the proxy three times, then a second client through the same proxy.
+    for (String forwarded : new String[]{"203.0.113.7, 10.0.0.2", "203.0.113.7, 10.0.0.2", "203.0.113.7, 10.0.0.9",
+        "203.0.113.8, 10.0.0.2"}) {
+      mockMvc.perform(post("/api/insights/view").contentType(org.springframework.http.MediaType.APPLICATION_JSON)
+              .header("X-Forwarded-For", forwarded).content(DEFAULT_VIEW_PAYLOAD))
+          .andExpect(status().isNoContent());
+    }
+    org.junit.jupiter.api.Assertions.assertEquals(2, viewEventRepository.count());
   }
 
   @Test

@@ -2,13 +2,22 @@ import { BERRY_APPEARANCE } from '../themes/appearance-values';
 import { paperColor, nightColor, foregroundColor } from '../themes/appearance-values';
 import { computed, DestroyRef, inject, Injectable, signal } from '@angular/core';
 import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
-import { catchError, distinctUntilChanged, map, of, Subscription } from 'rxjs';
+import { catchError, distinctUntilChanged, finalize, map, of, retry, Subscription, throwError, timer } from 'rxjs';
 import { BoardAppearance } from '../models/board';
 import { normalizeThemeId } from '../themes/board-theme';
 import { AuthService } from './auth.service';
 import { BoardService } from './board.service';
 import { BoardStoreService } from './board-store.service';
+import { AccountLoadingService } from './account-loading.service';
 import { UserStoreService } from './user-store.service';
+
+/** Waits between session checks after a temporary failure, in milliseconds. */
+export const SESSION_RETRY_DELAYS = [2000, 5000, 10000];
+
+function isTemporaryFailure(error: { status?: number } | null | undefined): boolean {
+  const status = error?.status ?? 0;
+  return status === 0 || status === 408 || status === 429 || status >= 500;
+}
 
 /**
  * Which look the site shows:
@@ -24,6 +33,7 @@ export class SiteThemeService {
   private readonly boards = inject(BoardStoreService);
   private readonly users = inject(UserStoreService);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly loading = inject(AccountLoadingService);
   private readonly user = toSignal(this.auth.user$, { initialValue: null });
   private homeRequest?: Subscription;
   /** The signed-in user's saved Home appearance: the app theme for Settings, Insights and other app pages. */
@@ -59,8 +69,15 @@ export class SiteThemeService {
         }
       });
     if (this.auth.getAccessToken()) {
-      this.auth.me().pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
-        error: error => { if (error.status === 401) this.auth.clearSession(); }
+      this.loading.checkingSession.set(true);
+      this.auth.me().pipe(
+        // A waking or briefly unreachable server is asked again; only a rejected session signs out.
+        retry({ count: SESSION_RETRY_DELAYS.length, delay: (error, attempt) =>
+          isTemporaryFailure(error) ? timer(SESSION_RETRY_DELAYS[attempt - 1]) : throwError(() => error) }),
+        finalize(() => this.loading.checkingSession.set(false)),
+        takeUntilDestroyed(this.destroyRef),
+      ).subscribe({
+        error: error => { if (error?.status === 401) this.auth.clearSession(); }
       });
     }
   }

@@ -26,7 +26,11 @@ public class BoardAccessService {
   }
 
   public void requireWrite(String key, boolean byId, AppUserEntity user) {
-    if (!canManage(findBoard(key, byId), user)) throw AuthException.forbidden();
+    BoardEntity board = findBoard(key, byId);
+    if (canManage(board, user)) return;
+    // A private board answers writes like a missing one, as it does reads.
+    if (!"public".equals(board.getVisibility())) throw NotFoundException.board(key);
+    throw AuthException.forbidden();
   }
 
   public boolean canEditBoard(String slug, AppUserEntity user) {

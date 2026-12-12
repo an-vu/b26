@@ -120,8 +120,9 @@ class BoardAppearanceIntegrationTest extends ApiIntegrationTestSupport {
     String outsider = issueAuthTokenForUser("appearance-outsider");
     var user = appUserRepository.findById("appearance-outsider").orElseThrow();
     user.setRole("USER"); appUserRepository.saveAndFlush(user);
+    // The board is private, so another user's write looks the same as a missing board.
     mockMvc.perform(patch(url).header(AUTHORIZATION_HEADER, outsider).contentType(MediaType.APPLICATION_JSON)
-        .content(payload)).andExpect(status().isForbidden());
+        .content(payload)).andExpect(status().isNotFound());
     mockMvc.perform(authJson(patch(url), payload)).andExpect(status().isOk());
   }
   @Test

@@ -19,9 +19,24 @@ export class EmbedWidgetComponent {
     const embedUrl = this.widget()?.config?.['embedUrl'];
     if (embedUrl !== this.lastEmbedUrl) {
       this.lastEmbedUrl = embedUrl;
-      this.trustedEmbedUrl = typeof embedUrl === 'string' && embedUrl.startsWith('http')
+      this.trustedEmbedUrl = isHttpUrl(embedUrl)
         ? this.sanitizer.bypassSecurityTrustResourceUrl(embedUrl) : null;
     }
     return this.trustedEmbedUrl;
+  }
+
+  get frameTitle(): string {
+    const title = this.widget()?.title?.trim();
+    return title ? `Embedded content: ${title}` : 'Embedded content';
+  }
+}
+
+function isHttpUrl(value: unknown): value is string {
+  if (typeof value !== 'string') return false;
+  try {
+    const { protocol } = new URL(value);
+    return protocol === 'http:' || protocol === 'https:';
+  } catch {
+    return false;
   }
 }

@@ -47,7 +47,6 @@ export type UpdateUserPreferencesRequest = {
 
 export type UserMainBoard = {
   displayName?: string;
-  userId: string;
   username: string;
   mainBoardId: string;
   mainBoardUrl: string;
@@ -64,6 +63,8 @@ export type UpdateUserProfileRequest = {
   displayName: string;
   username: string;
   email: string | null;
+  /** Needed only when the email changes. */
+  currentPassword?: string;
 };
 
 export type BoardPermissions = {

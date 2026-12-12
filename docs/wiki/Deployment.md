@@ -8,10 +8,11 @@ The Angular frontend deploys to Vercel, the Docker backend to Render, and the da
 - Build command: `npm run build`.
 - Output directory: **`dist/b26`** (`angular.json` sets the browser subdirectory to an empty string).
 - `frontend/vercel.json` rewrites `/api/*` and `/actuator/*` to `https://b26-backend.onrender.com` and every other path to `index.html`. Confirm that destination matches the backend you actually deploy.
+- The same file sets response headers for every path: a Content-Security-Policy, `X-Content-Type-Options: nosniff`, and `Referrer-Policy: strict-origin-when-cross-origin`. The policy allows scripts and connections from the site only, images from the site and any `https:` host, frames from the site and any `https:` host (embed widgets), and framing of the site only by itself. Inline styles stay allowed because Angular injects component styles. The production build does not inline critical CSS (`inlineCritical: false` in `angular.json`), since that relies on an inline event handler the policy forbids. A new third-party script, font, or API host needs a matching policy change.
 
 ## Backend: Render or another Docker host
 
-Build with `backend/` as the Docker build context and its `Dockerfile`. The image exposes port 8080; the health endpoint is `/actuator/health`. Render deploys pushes to `main` automatically and does not wait for CI.
+Build with `backend/` as the Docker build context and its `Dockerfile`. The container runs as an unprivileged user. The image exposes port 8080; the health endpoint is `/actuator/health`. Render deploys pushes to `main` automatically and does not wait for CI.
 
 Required configuration (keep credentials in the provider dashboard):
 
@@ -41,6 +42,9 @@ Roll back the frontend before the backend. Don't restore the production database
 
 - **V37** archives `cards` and `system_settings` and changes `click_events.card_id` to `target_id`. Don't run a pre-V37 backend against a V37 database; fix forward or restore the pre-migration backup with the matching old release.
 - **V40 onward:** see [Release roadmap](Release-Roadmap) for what each pending migration changes before rolling it out.
+- **V43** makes the retired Home, Insights, Settings, and Sign In boards private.
+- **V44** erases the visitor addresses stored with view and click events and makes the columns optional. This cannot be undone except by restoring a backup. The columns remain, so the previous backend keeps working during the switchover.
+- **V45** adds `instagram_owner_fetch_budget`, the per-owner share of the daily Instagram budget.
 
 ## Production sample profiles
 

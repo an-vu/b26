@@ -41,6 +41,8 @@ abstract class ApiIntegrationTestSupport {
   @Autowired protected AuthSessionRepository authSessionRepository;
   @Autowired protected WidgetRepository widgetRepository;
   @Autowired protected SigninAttemptGuard signinAttemptGuard;
+  @Autowired protected com.b26.backend.auth.domain.SignupAttemptGuard signupAttemptGuard;
+  @Autowired protected com.b26.backend.insights.domain.ViewDedupeGuard viewDedupeGuard;
   @Autowired private Flyway flyway;
   private static Class<?> databasePreparedFor;
 
@@ -72,6 +74,8 @@ abstract class ApiIntegrationTestSupport {
     viewEventRepository.deleteAll();
     clickAbuseGuard.clear();
     signinAttemptGuard.clear();
+    signupAttemptGuard.clear();
+    viewDedupeGuard.clear();
   }
 
   protected String authAnvu() {
@@ -114,7 +118,8 @@ abstract class ApiIntegrationTestSupport {
               user.setUsername(userId);
               user.setDisplayName(userId);
               user.setEmail(userId + "@local");
-              user.setRole("ADMIN");
+              // Least privilege by default; a test that needs an admin uses anvu or sets the role itself.
+              user.setRole("USER");
               return appUserRepository.save(user);
             });
 

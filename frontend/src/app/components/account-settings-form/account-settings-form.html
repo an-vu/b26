@@ -51,6 +51,27 @@
         </div>
       </label>
 
+      @if (vm.emailChanged) {
+      <label class="settings-field">
+        <div class="settings-input-status-row">
+          <span class="app-text-field"><span class="app-text-field-label" aria-hidden="true">Current password</span><input
+            type="password" autocomplete="current-password"
+            [ngModel]="vm.emailPassword"
+            (ngModelChange)="onEmailPasswordChanged($event)"
+            (keydown.enter)="confirmEmailChange()"
+            placeholder="Current password" aria-label="Current password to change email"
+          /></span>
+        </div>
+      </label>
+      <p class="auth-message">Changing your email needs your password and signs you out on other devices.</p>
+      <div class="settings-actions">
+        <button class="app-button" type="button" (click)="confirmEmailChange()" [disabled]="vm.emailSaving">
+          {{ vm.emailSaving ? 'Saving...' : 'Change email' }}
+        </button>
+        <button class="app-button" type="button" (click)="cancelEmailChange()" [disabled]="vm.emailSaving">Cancel</button>
+      </div>
+      }
+
       <div class="settings-actions">
         <button class="app-button" type="button" (click)="signOut()" [disabled]="isSigningOut">
           {{ isSigningOut ? 'Signing Out...' : 'Sign Out' }}
@@ -85,7 +106,7 @@
       <p role="alert" class="settings-status settings-status--error">{{ vm.errorMessage }}</p>
     }
     } @else {
-      @if (vm.isHydrating) {
+      @if (vm.isHydrating || restoring()) {
         <p>Loading account…</p>
       } @else {
         <a routerLink="/signin">Sign in to manage your account</a>

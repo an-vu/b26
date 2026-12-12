@@ -22,6 +22,6 @@ public class WidgetController {
   @GetMapping("/{boardId}/widgets")
   @ApiAccess(BOARD_READ)
   public List<WidgetDto> getWidgets(@PathVariable String boardId) {
-    return widgetService.getWidgetsForBoard(boardId);
+    return widgetService.getEnabledWidgetsForBoard(boardId);
   }
 }

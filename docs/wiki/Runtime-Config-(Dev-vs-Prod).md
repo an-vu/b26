@@ -30,6 +30,8 @@
 | `SPRING_PROFILES_ACTIVE` | Optional profile override; default is `postgres` outside Compose |
 | `APP_AUTH_REQUIRE_PASSWORD` | `true` by default; `false` skips password verification for existing users |
 | `APP_CORS_ALLOWED_ORIGINS` | Comma-separated allowed origins; defaults to localhost:4200 |
+| `APP_AUTH_SIGNUP_ATTEMPTS_PER_HOUR` | Sign-up attempts allowed per client address per hour; defaults to 10 |
+| `INSTAGRAM_OWNER_DAILY_FETCH_LIMIT` | Share of the daily Instagram fetch budget one board owner's widgets may use; defaults to 8 |
 | `SPRING_JPA_HIBERNATE_DDL_AUTO` | Prod override; leave `validate` for migration-managed databases |
 
 Session lifetime defaults to 720 hours in `AuthService`; the Spring property is `app.auth.session-ttl-hours`.

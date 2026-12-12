@@ -20,6 +20,9 @@ import org.springframework.transaction.annotation.Transactional;
 
 @Service
 public class WidgetService {
+  /** Former system-board widgets. Saved ones stay editable; no board can gain a new one. */
+  private static final Set<String> RETIRED_TYPES = Set.of("user-settings", "admin-settings", "signin", "signup");
+
   private final WidgetRepository widgetRepository;
   private final BoardRepository boardRepository;
 
@@ -28,12 +31,19 @@ public class WidgetService {
     this.boardRepository = boardRepository;
   }
 
+  /** Every widget, for the board editor. */
   @Transactional(readOnly = true)
   public List<WidgetDto> getWidgetsForBoard(String boardId) {
     BoardEntity board = findBoardByUrl(boardId);
     return widgetRepository.findByBoard_IdOrderBySortOrderAsc(board.getId()).stream()
         .map(WidgetService::toDto)
         .toList();
+  }
+
+  /** What a board page shows: disabled widgets are left out. */
+  @Transactional(readOnly = true)
+  public List<WidgetDto> getEnabledWidgetsForBoard(String boardId) {
+    return getWidgetsForBoard(boardId).stream().filter(WidgetDto::enabled).toList();
   }
 
   @Transactional(readOnly = true)
@@ -69,6 +79,10 @@ public class WidgetService {
         widget = new WidgetEntity();
         widget.setBoard(board);
       }
+      if (RETIRED_TYPES.contains(item.type()) && !item.type().equals(widget.getType())) {
+        throw unsupportedType(item.type());
+      }
+      requireHttpsEmbed(item, widget);
 
       applyRequest(widget, item);
       WidgetEntity saved = widgetRepository.save(widget);
@@ -134,14 +148,29 @@ public class WidgetService {
       return;
     }
 
-    if ("user-settings".equals(type)
-        || "admin-settings".equals(type)
-        || "signin".equals(type)
-        || "signup".equals(type)) {
+    if (RETIRED_TYPES.contains(type)) {
       return;
     }
 
-    throw invalid("unsupported widget type: " + type);
+    throw unsupportedType(type);
+  }
+
+  private static BadRequestException unsupportedType(String type) {
+    return invalid("unsupported widget type: " + type);
+  }
+
+  /** Browsers refuse to frame plain http on an https page, so the widget would only show blank. */
+  private static void requireHttpsEmbed(UpsertWidgetWithIdRequest item, WidgetEntity saved) {
+    JsonNode url = "embed".equals(item.type()) ? item.config().get("embedUrl") : null;
+    if (url == null || !url.isTextual() || url.asText().isBlank()
+        || "https".equalsIgnoreCase(java.net.URI.create(url.asText()).getScheme())) {
+      return;
+    }
+    // An embed saved before this rule keeps saving until its URL is edited.
+    if ("embed".equals(saved.getType()) && saved.getConfig() != null && url.equals(saved.getConfig().get("embedUrl"))) {
+      return;
+    }
+    throw invalid("embed config requires an https embedUrl");
   }
 
   private static boolean isHttpUrl(String value) {

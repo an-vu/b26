@@ -1,7 +1,8 @@
 import { TestBed } from '@angular/core/testing';
 import { signal } from '@angular/core';
-import { BehaviorSubject, of, Subject, throwError } from 'rxjs';
-import { SiteThemeService } from './site-theme.service';
+import { BehaviorSubject, defer, of, Subject, throwError } from 'rxjs';
+import { SESSION_RETRY_DELAYS, SiteThemeService } from './site-theme.service';
+import { AccountLoadingService } from './account-loading.service';
 import { BERRY_APPEARANCE } from '../themes/appearance-values';
 import { AuthService } from './auth.service';
 import { BoardService } from './board.service';
@@ -84,11 +85,54 @@ describe('Site theme', () => {
     expect(theme.appearance()).toEqual(BERRY_APPEARANCE);
   });
 
+  it('asks again when the session check fails temporarily, and reports the restore as pending meanwhile', () => {
+    vi.useFakeTimers();
+    try {
+      const answers = [throwError(() => ({ status: 503 })), throwError(() => ({ status: 0 })), of({ user: account })];
+      const attempts = vi.fn(() => answers.shift()!);
+      auth.getAccessToken.mockReturnValue('stored-session');
+      auth.me.mockReturnValue(defer(attempts));
+      TestBed.inject(SiteThemeService);
+      const session = TestBed.inject(AccountLoadingService).checkingSession;
+      expect(attempts).toHaveBeenCalledTimes(1); expect(session()).toBe(true);
+      vi.advanceTimersByTime(SESSION_RETRY_DELAYS[0]);
+      expect(attempts).toHaveBeenCalledTimes(2); expect(session()).toBe(true);
+      vi.advanceTimersByTime(SESSION_RETRY_DELAYS[1]);
+      expect(attempts).toHaveBeenCalledTimes(3); expect(session()).toBe(false);
+      expect(auth.clearSession).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('gives up after the last retry without signing the browser out', () => {
+    vi.useFakeTimers();
+    try {
+      const attempts = vi.fn(() => throwError(() => ({ status: 502 })));
+      auth.getAccessToken.mockReturnValue('stored-session');
+      auth.me.mockReturnValue(defer(attempts));
+      TestBed.inject(SiteThemeService);
+      vi.advanceTimersByTime(SESSION_RETRY_DELAYS.reduce((total, delay) => total + delay, 0));
+      expect(attempts).toHaveBeenCalledTimes(SESSION_RETRY_DELAYS.length + 1);
+      expect(TestBed.inject(AccountLoadingService).pending()).toBe(false);
+      expect(auth.clearSession).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('is never pending for a visitor without a stored session', () => {
+    TestBed.inject(SiteThemeService);
+    expect(auth.me).not.toHaveBeenCalled();
+    expect(TestBed.inject(AccountLoadingService).pending()).toBe(false);
+  });
+
   it('restores a stored session and clears expired credentials', () => {
     auth.getAccessToken.mockReturnValue('stored-session');
     auth.me.mockReturnValue(throwError(() => ({ status: 401 })));
     const theme = TestBed.inject(SiteThemeService);
     expect(auth.me).toHaveBeenCalledOnce(); expect(auth.clearSession).toHaveBeenCalledOnce();
+    expect(TestBed.inject(AccountLoadingService).pending()).toBe(false);
     expect(theme.appearance()).toEqual(BERRY_APPEARANCE);
   });
 });

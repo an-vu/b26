@@ -5,6 +5,10 @@
 .auth-message { margin: 0; font-size: 13px; color: var(--theme-muted); }
 .auth-message--error, .settings-status--error { color: var(--theme-error); }
 .settings-field { display: grid; grid-template-columns: 190px minmax(0, 1fr); align-items: center; column-gap: 0; row-gap: 8px; }
+/* Fields labelled inside the input have no label cell: the input row spans both columns, and on
+   wide screens is as wide as the label column and the input together (190px + 320px). */
+.settings-field > .settings-input-status-row:only-child { grid-column: 1 / -1; }
+@media (min-width: 701px) { .settings-field > .settings-input-status-row:only-child { justify-self: start; width: min(100%, 510px); } }
 .settings-field span { font-size: 14px; }
 .settings-field :is(input, select) { width: 320px; max-width: 100%; }
 .settings-actions { display: flex; flex-wrap: wrap; gap: 8px; }

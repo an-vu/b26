@@ -5,13 +5,14 @@ import { PanelBehaviorDirective } from '../../directives/panel-behavior';
 import { HomeFeedPreviewComponent } from './home-feed-preview';
 import { environment } from '../../../environments/environment';
 import { Component, DestroyRef, inject, signal, effect, computed } from '@angular/core';
-import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { AsyncPipe } from '@angular/common';
 import { AppearanceSettingsComponent } from '../../components/appearance-settings/appearance-settings';
 import { SiteThemeService } from '../../services/site-theme.service';
 import { RouterLink } from '@angular/router';
 import { catchError, distinctUntilChanged, filter, finalize, map, of, switchMap, takeUntil } from 'rxjs';
 import { AuthService } from '../../services/auth.service';
+import { AccountLoadingService } from '../../services/account-loading.service';
 import { BoardService } from '../../services/board.service';
 import { DEFAULT_HOME_APPEARANCE, HomeAppearance } from '../../models/home-appearance';
 import { getApiErrorMessage } from '../../utils/api-error.util';
@@ -35,6 +36,10 @@ export class HomePageComponent {
   private readonly boards = inject(BoardService);
   private readonly siteTheme = inject(SiteThemeService);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly accountLoading = inject(AccountLoadingService);
+  private readonly user = toSignal(this.auth.user$, { initialValue: null });
+  /** Visitor content waits until a stored session is confirmed gone, so signed-in reloads never flash it. */
+  readonly visitor = computed(() => !this.user() && !this.accountLoading.checkingSession());
   readonly appearance = signal<HomeAppearance>({ ...DEFAULT_HOME_APPEARANCE });
   readonly preview = signal<HomeAppearance | null>(null);
   readonly displayedAppearance = computed(() => this.preview() ?? this.appearance());

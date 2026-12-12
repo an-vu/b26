@@ -9,6 +9,27 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 class BoardVisibilityIntegrationTest extends ApiIntegrationTestSupport {
   @Test
+  void aNewBoardObjectIsPrivateUntilSomethingMakesItPublic() {
+    assertEquals("private", new com.b26.backend.board.persistence.BoardEntity().getVisibility());
+  }
+
+  @Test
+  void retiredSystemBoardsAreHiddenFromVisitors() throws Exception {
+    var publicIds = new java.util.HashSet<String>();
+    objectMapper.readTree(mockMvc.perform(get(API_BOARD + "?size=100")).andExpect(status().isOk())
+        .andReturn().getResponse().getContentAsString()).get("items")
+        .forEach(entry -> publicIds.add(entry.get("id").asText()));
+    assertTrue(publicIds.contains("default"));
+    for (String id : new String[]{"home", "insights", "settings", "signin"}) assertFalse(publicIds.contains(id), id);
+    for (String slug : new String[]{"home", "insights", "settings", "signin-board"}) {
+      mockMvc.perform(get(API_BOARD + "/" + slug)).andExpect(status().isNotFound());
+      mockMvc.perform(get(API_BOARD + "/" + slug + "/widgets")).andExpect(status().isNotFound());
+      mockMvc.perform(get(API_BOARD + "/by-owner/anvu/" + slug)).andExpect(status().isNotFound());
+      mockMvc.perform(auth(get(API_BOARD + "/" + slug))).andExpect(status().isOk());
+    }
+  }
+
+  @Test
   void visibilityProtectsAllReadPathsAndMainBoardIsOptional() throws Exception {
     String ownerId = "privacy-" + UUID.randomUUID();
     String owner = issueAuthTokenForUser(ownerId);
@@ -55,13 +76,18 @@ class BoardVisibilityIntegrationTest extends ApiIntegrationTestSupport {
     mockMvc.perform(patch(API_USERS_ME_PREFERENCES).header("Authorization", owner)
         .contentType(MediaType.APPLICATION_JSON).content(mainPayload)).andExpect(status().isBadRequest());
     String publish = "{\"visibility\":\"public\",\"version\":" + board.get("version").asLong() + "}";
+    // A private board answers another user's write like a missing board.
     mockMvc.perform(patch(url + "/visibility").header("Authorization", outsider)
-        .contentType(MediaType.APPLICATION_JSON).content(publish)).andExpect(status().isForbidden());
+        .contentType(MediaType.APPLICATION_JSON).content(publish)).andExpect(status().isNotFound());
+    mockMvc.perform(delete(url).header("Authorization", outsider)).andExpect(status().isNotFound());
     mockMvc.perform(patch(url + "/visibility").header("Authorization", owner)
         .contentType(MediaType.APPLICATION_JSON).content(publish)).andExpect(status().isOk());
     mockMvc.perform(patch(url + "/visibility").header("Authorization", owner)
         .contentType(MediaType.APPLICATION_JSON).content(publish)).andExpect(status().isConflict());
     mockMvc.perform(get(url)).andExpect(status().isOk());
+    // Once public, the same write is "forbidden": the board is no secret any more.
+    mockMvc.perform(patch(url + "/visibility").header("Authorization", outsider)
+        .contentType(MediaType.APPLICATION_JSON).content(publish)).andExpect(status().isForbidden());
     mockMvc.perform(get(url + "/widgets")).andExpect(status().isOk());
     mockMvc.perform(get(url + "/editor")).andExpect(status().isNotFound());
     mockMvc.perform(patch(API_USERS_ME_PREFERENCES).header("Authorization", owner)

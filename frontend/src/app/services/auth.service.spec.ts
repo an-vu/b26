@@ -21,6 +21,23 @@ describe('Session changes during account lookup', () => {
     expect(observedToken).toBe('');
   });
 
+  it.each([401, 0, 503])('ends the local session on sign-out even when the server answers %s', status => {
+    const auth = TestBed.inject(AuthService);
+    const requests = TestBed.inject(HttpTestingController);
+    auth.setAccessToken('expired-session');
+    let current: AuthUser | null = { id: 'a' } as AuthUser;
+    let completed = false, failed = false;
+    auth.signout().subscribe({ next: () => {}, error: () => failed = true, complete: () => completed = true });
+    auth.user$.subscribe(value => current = value);
+    const request = requests.expectOne('/api/auth/signout');
+    if (status) request.flush({ message: 'Invalid or expired session' }, { status, statusText: 'Error' });
+    else request.error(new ProgressEvent('error'));
+    expect(failed).toBe(false);
+    expect(completed).toBe(true);
+    expect(auth.getAccessToken()).toBe('');
+    expect(current).toBeNull();
+  });
+
   it('cancels the old lookup when a new account signs in', () => {
     const auth = TestBed.inject(AuthService);
     const requests = TestBed.inject(HttpTestingController);

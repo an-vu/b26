@@ -43,6 +43,7 @@ public class AuthService {
   private final BoardService boardService;
   private final UserPreferenceRepository userPreferenceRepository;
   private final SigninAttemptGuard signinAttempts;
+  private final SignupAttemptGuard signupAttempts;
   private final PasswordEncoder passwordEncoder = new BCryptPasswordEncoder(12);
   // Unknown emails still pay for one hash check, so response time does not reveal registered emails.
   private final String timingEqualizerHash = passwordEncoder.encode(UUID.randomUUID().toString());
@@ -55,6 +56,7 @@ public class AuthService {
       BoardService boardService,
       UserPreferenceRepository userPreferenceRepository,
       SigninAttemptGuard signinAttempts,
+      SignupAttemptGuard signupAttempts,
       @Value("${app.auth.session-ttl-hours:720}") long sessionTtlHours,
       @Value("${app.auth.require-password:true}") boolean requirePasswordForSignin) {
     this.appUserRepository = appUserRepository;
@@ -62,12 +64,17 @@ public class AuthService {
     this.boardService = boardService;
     this.userPreferenceRepository = userPreferenceRepository;
     this.signinAttempts = signinAttempts;
+    this.signupAttempts = signupAttempts;
     this.sessionTtl = Duration.ofHours(Math.max(1, sessionTtlHours));
     this.requirePasswordForSignin = requirePasswordForSignin;
   }
 
   @Transactional
-  public AuthSessionResponse signup(SignupRequest request) {
+  public AuthSessionResponse signup(SignupRequest request, String sourceIp) {
+    // Counted before any lookup, so "already in use" answers cannot be collected at speed.
+    if (!signupAttempts.tryAcquire(sourceIp)) {
+      throw new ApiException(HttpStatus.TOO_MANY_REQUESTS, "Too many sign-up attempts. Try again later.");
+    }
     String normalizedEmail = normalizeEmail(request.email());
     String normalizedUsername = normalizeUsername(request.username());
     if (normalizedUsername.isEmpty()) {
@@ -132,8 +139,59 @@ public class AuthService {
       signinAttempts.recordFailure(normalizedEmail, sourceIp);
       throw AuthException.unauthorized("Invalid email or password");
     }
-    signinAttempts.recordSuccess(normalizedEmail);
+    signinAttempts.recordSuccess(normalizedEmail, sourceIp);
     return createSession(user);
+  }
+
+  /**
+   * Confirms the account's password before a sensitive change, with the same throttle as sign-in.
+   * A wrong password is a 400, not a 401, so clients do not mistake it for an expired session.
+   * Local password bypass skips the check, matching sign-in.
+   */
+  public void requireCurrentPassword(AppUserEntity user, String suppliedPassword, String sourceIp) {
+    if (!requirePasswordForSignin) return;
+    String throttleKey = user.getEmail() == null ? "user:" + user.getId() : normalizeEmail(user.getEmail());
+    if (signinAttempts.isBlocked(throttleKey, sourceIp)) {
+      throw new ApiException(HttpStatus.TOO_MANY_REQUESTS, "Too many attempts. Try again later.");
+    }
+    String storedHash = user.getPasswordHash();
+    boolean matches = suppliedPassword != null && !suppliedPassword.isEmpty()
+        && suppliedPassword.getBytes(StandardCharsets.UTF_8).length <= 72
+        && storedHash != null && passwordEncoder.matches(suppliedPassword, storedHash);
+    if (!matches) {
+      signinAttempts.recordFailure(throttleKey, sourceIp);
+      throw new BadRequestException("currentPassword", "Current password is incorrect");
+    }
+    signinAttempts.recordSuccess(throttleKey, sourceIp);
+  }
+
+  /** Sets a new password and signs out every other session of the account. */
+  @Transactional
+  public void changePassword(AppUserEntity sessionUser, String bearerToken, String currentPassword,
+      String newPassword, String sourceIp) {
+    AppUserEntity user = appUserRepository.lockById(sessionUser.getId())
+        .orElseThrow(() -> AuthException.unauthorized("Session user no longer exists"));
+    // bcrypt reads at most 72 bytes, which can be fewer than 72 characters.
+    if (newPassword == null || newPassword.length() < 8
+        || newPassword.getBytes(StandardCharsets.UTF_8).length > 72) {
+      throw new BadRequestException("newPassword", "New password must be at least 8 characters and at most 72 bytes");
+    }
+    requireCurrentPassword(user, currentPassword, sourceIp);
+    user.setPasswordHash(passwordEncoder.encode(newPassword));
+    appUserRepository.saveAndFlush(user);
+    revokeOtherSessions(user.getId(), bearerToken);
+  }
+
+  /** Signs out every session of the account except the one presenting this token. */
+  @Transactional
+  public void revokeOtherSessions(String userId, String bearerToken) {
+    authSessionRepository.revokeOthers(userId, sha256(requireToken(bearerToken)), Instant.now());
+  }
+
+  /** Signs out every session of the account, including the caller's. */
+  @Transactional
+  public void signoutEverywhere(AppUserEntity user) {
+    authSessionRepository.revokeAll(user.getId(), Instant.now());
   }
 
   public AuthMeResponse me(AppUserEntity user) {

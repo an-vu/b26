@@ -435,7 +435,8 @@ export class BoardEditorStore {
     }
     this.editorLoading.set(true);
     this.widgetError.set('');
-    const boardUrl = board.boardUrl;
+    // On the main-board view a rename stays on the page, so the displayed board can hold the old URL.
+    const boardUrl = this.activeBoardUrl || board.boardUrl;
     this.boardService
       .getEditor(boardUrl)
       .pipe(

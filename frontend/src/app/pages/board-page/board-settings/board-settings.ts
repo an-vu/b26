@@ -40,6 +40,8 @@ export class BoardSettingsComponent {
   readonly isDeletingBoard = input(false);
   readonly toggle = output<void>();
   readonly save = output<void>();
+  /** Drop the unsaved settings and load the saved board again. */
+  readonly discard = output<void>();
   readonly reset = output<void>();
   readonly toggleSwitcher = output<void>();
   readonly confirmDelete = output<void>();

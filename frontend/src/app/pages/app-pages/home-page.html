@@ -1,10 +1,10 @@
-<app-page-shell [home]="true" [visitorHero]="!(auth.user$ | async)" [appearance]="displayedAppearance()">
-  <div appHomeEntrance class="home-stage" [class.is-signed-in]="!!(auth.user$ | async)"
+<app-page-shell [home]="true" [visitorHero]="visitor()" [appearance]="displayedAppearance()">
+  <div appHomeEntrance class="home-stage" [class.is-signed-in]="!visitor()"
     [style.--board-widget-radius.px]="cornerRadius(displayedAppearance().radiusStep)"
     [style.--feed-detail-inset.px]="cornerInset(displayedAppearance().radiusStep)"
     [style.--widget-content-inset.px]="cornerInset(displayedAppearance().radiusStep)"
     [style.--feed-gap.px]="(displayedAppearance().spacingStep ?? 2) * 8">
-  @if (!(auth.user$ | async)) {
+  @if (visitor()) {
     <section class="home-intro" aria-labelledby="intro-title">
       <h1 id="intro-title" class="intro-title">BlueBerry</h1>
       <p class="intro-hook">One board. All the things you love.</p>
@@ -26,12 +26,12 @@
   </section>
   </div>
   <div page-navigation class="home-settings-anchor" appPanelBehavior [panelOpen]="settingsOpen()" (panelDismiss)="closeSettings()">
-    @if (!(auth.user$ | async)) {
+    @if (visitor()) {
       <div class="home-auth-row">
         <a class="home-auth-button intro-login" routerLink="/signin"><span class="auth-button-surface">Log in</span></a>
         <a class="home-auth-button home-join-button" routerLink="/signin" [queryParams]="{mode: 'signup'}"><span class="auth-button-surface">Sign up</span></a>
       </div>
-    } @else {
+    } @else if (auth.user$ | async) {
     <button type="button" class="app-button home-settings-button" [attr.aria-expanded]="settingsOpen()" aria-controls="home-settings-panel" (click)="settingsOpen.update(toggle)">Home</button>
     }
     @if (settingsOpen()) {

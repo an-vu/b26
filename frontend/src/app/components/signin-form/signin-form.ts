@@ -2,9 +2,12 @@ import { HttpErrorResponse } from '@angular/common/http';
 import { ChangeDetectorRef, Component, inject, input } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
+import { catchError, map, Observable, of, switchMap } from 'rxjs';
+import { boardRoute } from '../../models/board-route';
 import type { Widget } from '../../models/widget';
 import { SignupFormComponent } from '../signup-form/signup-form';
 import { AuthService } from '../../services/auth.service';
+import { BoardService } from '../../services/board.service';
 
 @Component({
   selector: 'app-signin-form',
@@ -19,6 +22,7 @@ export class SigninFormComponent {
   showSignup = inject(ActivatedRoute).snapshot.queryParamMap?.get('mode') === 'signup';
   private readonly cdr = inject(ChangeDetectorRef);
   private readonly authService = inject(AuthService);
+  private readonly boardService = inject(BoardService);
   private readonly router = inject(Router);
 
   email = '';
@@ -43,10 +47,10 @@ export class SigninFormComponent {
 
     this.isSubmitting = true;
 
-    this.authService.signin({ email, password }).subscribe({
-      next: (session) => {
-        const username = session.user.username?.trim();
-        const target = username ? `/${username}` : '/';
+    this.authService.signin({ email, password }).pipe(
+      switchMap((session) => this.landingRoute(session.user.username?.trim() ?? '')),
+    ).subscribe({
+      next: (target) => {
         void this.router.navigateByUrl(target);
       },
       error: (error: unknown) => {
@@ -59,6 +63,20 @@ export class SigninFormComponent {
         this.cdr.markForCheck();
       },
     });
+  }
+
+  /**
+   * /username shows the main board. An account without one would land on an empty profile there,
+   * so it opens its most recently updated board instead; Home is the fallback.
+   */
+  private landingRoute(username: string): Observable<string> {
+    if (!username) return of('/');
+    return this.boardService.getMyPreferences().pipe(
+      switchMap((preferences) => preferences.mainBoardId
+        ? of(`/${username}`)
+        : this.boardService.getMyBoards().pipe(map((boards) => boards[0] ? boardRoute(boards[0]) : '/'))),
+      catchError(() => of('/')),
+    );
   }
 
   onSignupClick(): void {

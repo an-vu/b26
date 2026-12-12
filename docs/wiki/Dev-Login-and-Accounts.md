@@ -24,7 +24,7 @@ Open Sign In → **Don't Have an Account?** Signup creates an account, session, 
 | Signed-in user | Create boards, edit/delete owned boards, edit own profile/preferences |
 | Administrator | Edit any board; deletion safeguards still apply |
 
-New accounts have the `USER` role. Sign Out works in the account menu and settings. Password reset/change and account deletion remain unfinished.
+New accounts have the `USER` role. Sign Out works in the account menu and settings. Settings also has password change, sign out everywhere, and account deletion, and changing the email asks for the current password. With local password bypass the server skips those password checks, as it does at sign-in. Password reset by email is not built.
 
 ## Demo accounts and search
 

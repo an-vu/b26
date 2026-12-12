@@ -13,4 +13,13 @@ public interface AuthSessionRepository extends JpaRepository<AuthSessionEntity, 
   @Modifying
   @Query("delete from AuthSessionEntity s where s.expiresAt < :now or s.revokedAt is not null")
   int deleteInactive(@Param("now") Instant now);
+
+  @Modifying(flushAutomatically = true, clearAutomatically = true)
+  @Query("update AuthSessionEntity s set s.revokedAt = :now "
+      + "where s.userId = :userId and s.revokedAt is null and s.tokenHash <> :keepTokenHash")
+  int revokeOthers(@Param("userId") String userId, @Param("keepTokenHash") String keepTokenHash, @Param("now") Instant now);
+
+  @Modifying(flushAutomatically = true, clearAutomatically = true)
+  @Query("update AuthSessionEntity s set s.revokedAt = :now where s.userId = :userId and s.revokedAt is null")
+  int revokeAll(@Param("userId") String userId, @Param("now") Instant now);
 }

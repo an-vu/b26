@@ -19,6 +19,10 @@ public interface ClickEventRepository extends JpaRepository<ClickEventEntity, Lo
       """)
   List<TargetClickCountView> countByTargetForBoard(@Param("boardId") String boardId, Pageable page);
 
+  @org.springframework.data.jpa.repository.Modifying
+  @Query("delete from ClickEventEntity c where c.boardId in :boardIds")
+  int deleteByBoardIdIn(@Param("boardIds") java.util.Collection<String> boardIds);
+
   interface TargetClickCountView {
     String getTargetId();
 
