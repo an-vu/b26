@@ -29,7 +29,7 @@ function setup() {
     getMyBoards: vi.fn(() => of([board])),
     getHomeAppearance: vi.fn(() => of(null)),
     getMyPreferences: vi.fn(() => of({ userId: 'a', username: 'a', mainBoardId: '', mainBoardUrl: '' })),
-    getMyProfile: vi.fn(),
+    getMyProfile: vi.fn(() => of({ userId: 'a', displayName: 'Alice', username: 'a', email: null })),
   };
   TestBed.configureTestingModule({ providers: [
     BoardEditorStore,
@@ -83,6 +83,8 @@ describe('Board editor saving', () => {
     store.profileName.set('Alice');
     store.saveEdit();
     expect(service.saveEditor).toHaveBeenCalledExactlyOnceWith('my-board', expect.objectContaining({ name: 'Alice', ownerDisplayName: 'Alice' }));
+    // A changed display name reloads the signed-in profile, so the rest of the app shows it.
+    expect(service.getMyProfile).toHaveBeenCalledOnce();
   });
 
   it('names the field the editor shows when something is missing or too long', () => {

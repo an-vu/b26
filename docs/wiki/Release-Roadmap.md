@@ -1,6 +1,6 @@
 # Release roadmap
 
-**Current release: 1.6.7.** The rest of the known bug list and a round of interface changes; see [1.6.7 scope](#167-scope) below. No database migrations. 1.6.6 and migrations V43–V45 are deployed. About remains Version 26.1; hosted deployment status is tracked separately in [Deployment](Deployment).
+**Current release: 1.6.8.** A test-only fix so CI passes again; the app is the same as 1.6.7. **1.6.7** brought the rest of the known bug list and a round of interface changes; see [1.6.7 scope](#167-scope) below. No database migrations. 1.6.6 and migrations V43–V45 are deployed. About remains Version 26.1; hosted deployment status is tracked separately in [Deployment](Deployment).
 
 | Version | Scope | Status |
 | --- | --- | --- |
@@ -29,7 +29,8 @@
 | 1.6.4 | Simplification pass, Stars and Lava rebuilds, per-board themes, and theme id rename | Committed as `ef8d1fd`; deployed |
 | 1.6.5 | Local setup links, TypeScript editor config, and project map checker | Committed as `4e03f38` |
 | 1.6.6 | Security hardening (system boards, embeds, Content-Security-Policy, rate limits, account security, stored addresses) and the "fix first" bug list | Committed as `98d31a6`; deployed |
-| 1.6.7 | Smaller-bugs list, Berry pearl wallpaper, SF Symbols icons, dock hover labels, text panel buttons, and editing one widget from the board | Committed |
+| 1.6.7 | Smaller-bugs list, Berry pearl wallpaper, SF Symbols icons, dock hover labels, text panel buttons, and editing one widget from the board | Committed as `be989ef`; deployed |
+| 1.6.8 | Board editor test no longer leaves an unhandled error, so CI passes | Committed |
 | 1.7.0 | Widget library expansion I | Later |
 | 1.8.0 | Widget library expansion II | Later |
 | 1.9.0 | Insights I | Later |
